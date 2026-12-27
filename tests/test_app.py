@@ -28,7 +28,7 @@ with sync_playwright() as p:
   g.click('.go[data-act=log]');g.fill('#f-work','Set <b>forms</b>')
   for i,h in enumerate(['20','20','14']): g.locator('.who input').nth(i).fill(h)
   save();print('log',repr(g.inner_text('#toast')));same('sound after saving',g.evaluate('jtPlayed.at(-1)'),'chime')
-  g.click('[data-tab=time]');same('one form makes the log too',g.evaluate('Object.values(S.logs)[0].work'),'Set <b>forms</b>');g.click('[data-act=dayOpen]');t=g.inner_text('.sheet');same('day report',['Set <b>forms</b>' in t,'20 hours' in t],[True,True]);wide('report');g.screenshot(path='/tmp/report.png',full_page=True);g.click('[data-act=daily]');g.click('[data-tab=over]')
+  g.click('[data-tab=time]');same('one form makes the log too',g.evaluate('Object.values(S.logs)[0].work'),'Set <b>forms</b>');g.click('[data-act=dayOpen]');t=g.inner_text('.sheet');same('day report',['Set <b>forms</b>' in t,'20 hours' in t],[True,True]);wide('report');g.screenshot(path='/tmp/report.png',full_page=True);g.click('#pg a');g.click('[data-tab=over]')
   def cost(a,cat,bill):
     g.click('.acts [data-act=add]');g.click('.grid2 [data-act=cost]');g.fill('#f-amount',a);g.select_option('#f-cat',cat)
     if not bill:g.uncheck('#f-billIn')

@@ -160,13 +160,14 @@ export async function connect(app) {
     return (await call('upload_finish', { id: s.id })).id;
   }
   // Phone photos are far bigger than a job record needs. Smaller ones send in seconds on one bar of signal.
+  async function small(f, side) { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, side / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close?.(); return new Promise(r => c.toBlob(r, 'image/jpeg', .85)); }
+  const readPhoto = async (what, f) => st.claude && /^image\//.test(f.type) ? call('read_photo&what=' + what, await small(f, 1800)) : null;
   async function shrink(f, type) {
     const d = new Date(f.lastModified || Date.now()), p = n => String(n).padStart(2, '0'), plain = /^(image|img|photo|pxl|dsc|camera)?[ _-]*[\d_-]*\.\w+$/i.test(f.name), stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`;
     if (!['photos', 'receipts'].includes(type) || !/^image\//.test(f.type)) return f;
     let out = f;
     if (f.size > 1.2e6) try {
-      const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 2560 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close?.();
-      const s = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); if (s && s.size < f.size) out = s;
+      const s = await small(f, 2560); if (s && s.size < f.size) out = s;
     } catch { }
     if (out === f && !plain) return f;
     const ext = out === f ? f.name.match(/\.\w+$/)[0] : '.jpg'; return new File([out], (plain ? `${stamp} photo` : f.name.replace(/\.\w+$/, '')) + ext, { type: out.type, lastModified: f.lastModified });
@@ -220,7 +221,7 @@ export async function connect(app) {
     const b = (act, text, go) => `<button type="button" class="${go || ''}" data-act="${act}">${text}</button>`;
     return `<section class="card"><div class="conns" style="margin:0">
       ${link1('dropbox', 'Dropbox', box.on, 'Documents and photos need this.', box.root ? `Project folders are in ${esc(box.root)}.` : '', box.on ? b('dropOff', 'Disconnect', 'link') : b('dropbox', 'Connect Dropbox', 'go'))}
-      ${link1('claude', 'Claude', links.claude, 'Measures from photos. Add an API key from platform.claude.com.', `${links.today} of 40 photo checks used today.`, b('claudeKey', links.claude ? 'Change key' : 'Add key', links.claude ? 'link' : 'go'))}
+      ${link1('claude', 'Claude', links.claude, 'Reads receipts and truck tickets, and measures from photos. Add an API key from platform.claude.com.', `${links.today} of 40 photo checks used today.`, b('claudeKey', links.claude ? 'Change key' : 'Add key', links.claude ? 'link' : 'go'))}
       ${link1('quickbooks', 'QuickBooks', links.qb, 'Sends quotes and invoices. It needs a QuickBooks developer app first.', links.item ? '' : 'Pick an item below to finish.', links.qb ? b('qbOff', 'Disconnect', 'link') : b('qbKeys', 'Connect QuickBooks', 'go'), links.qb && links.items.length ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : '')}
     </div></section>`;
   }
@@ -317,5 +318,5 @@ export async function connect(app) {
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
-  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }
