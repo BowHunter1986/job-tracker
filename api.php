@@ -17,7 +17,7 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'service' => ['machineId' => 's', 'kind' => 's', 'date' => 's', 'meter' => 'n', 'note' => 's', 'by' => 's', 'cost' => 'n', 'nextMeter' => 'n', 'nextDate' => 's'],
   'equip' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'checks' => ['jobId' => 's', 'list' => 's', 'text' => 's', 'done' => 'b', 'doneBy' => 's', 'doneDate' => 's', 'order' => 'n'],
-  'permits' => ['jobId' => 's', 'kind' => 's', 'number' => 's', 'agency' => 's', 'status' => 's', 'applied' => 's', 'expires' => 's', 'inspect' => 's', 'note' => 's', 'fileId' => 's'],
+  'permits' => ['jobId' => 's', 'kind' => 's', 'number' => 's', 'agency' => 's', 'status' => 's', 'applied' => 's', 'expires' => 's', 'inspect' => 's', 'inspectTime' => 'h', 'note' => 's', 'fileId' => 's'],
   'costs' => ['jobId' => 's', 'amount' => 'n', 'date' => 's', 'cat' => 's', 'vendor' => 's', 'note' => 's', 'billIn' => 'b', 'fileId' => 's'],
   'extras' => ['jobId' => 's', 'desc' => 's', 'amount' => 'n', 'date' => 's', 'status' => 's', 'how' => 's', 'okDate' => 's'],
   'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's', 'notices' => 's'],
@@ -552,7 +552,7 @@ function feed(string $t): string {
     $add("pour-$i", $p['date'], $p['time'] ?? '', 'Pour: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', empty($p['pump']) ? '' : 'Pump: ' . $p['pump'], $p['note'] ?? ''])));
     if (!empty($p['pumpTime'])) $add("pump-$i", $p['date'], $p['pumpTime'], 'Pump: ' . (($p['pump'] ?? '') ?: $p['what']) . ', ' . $n($p['jobId']), $p['jobId']);
   }
-  foreach ($docs['permits'] as $i => $p) if (!empty($p['inspect']) && ($p['status'] ?? '') !== 'Passed final') $add("permit-$i", $p['inspect'], null, 'Inspection: ' . $p['kind'] . ', ' . $n($p['jobId']), $p['jobId'], $p['agency'] ?? '');
+  foreach ($docs['permits'] as $i => $p) if (!empty($p['inspect']) && ($p['status'] ?? '') !== 'Passed final') $add("permit-$i", $p['inspect'], $p['inspectTime'] ?? null, 'Inspection: ' . $p['kind'] . ', ' . $n($p['jobId']), $p['jobId'], $p['agency'] ?? '');
   foreach ($docs['events'] as $i => $p) $add("event-$i", $p['date'], $p['time'] ?? '', $p['title'] . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? '');
   $out[] = 'END:VCALENDAR'; $txt = '';
   foreach ($out as $l) { $first = true; while (strlen($l) > ($first ? 74 : 73)) { $c = mb_strcut($l, 0, $first ? 74 : 73, 'UTF-8'); $txt .= ($first ? '' : ' ') . "$c\r\n"; $l = substr($l, strlen($c)); $first = false; } $txt .= ($first ? '' : ' ') . "$l\r\n"; }
