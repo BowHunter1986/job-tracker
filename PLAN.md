@@ -62,7 +62,8 @@ It should also be:
 
 Version 1 gets its sign-in and saved data from Claude. On Hostinger the app needs its own. The screens and the math can stay mostly as they are.
 
-- [ ] Choose a hosting plan and a web address
+- [ ] Turn on the hosting plan: Hostinger Premium, shared with the company website
+- [ ] Pick a separate web address for the app, such as a subdomain
 - [ ] Server code between the page and the data. Proposed: Node.js, which Hostinger web plans run
 - [ ] Database for jobs, people, hours, costs and extras. Proposed: MySQL, included with Hostinger
 - [ ] Sign-in for each person. No public sign-up. The server checks the sign-in on every read and save, not only the page
