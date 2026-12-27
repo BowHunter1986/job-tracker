@@ -1,5 +1,5 @@
 // Used only on the website, not inside Claude: sign-in, saved data, sign-ins page and documents.
-const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits'];
+const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'quotes', 'prices', 'studies'];
 export const TYPES = [['photos', 'Project photos'], ['plans', 'Plans and permits'], ['bid', 'Bid'], ['contract', 'Contract'], ['changes', 'Change orders'], ['invoices', 'Invoices'], ['receipts', 'Receipts'], ['other', 'Other files in the folder']];
 const OPEN = ['photos', 'plans'];
 
@@ -9,13 +9,18 @@ async function call(a, body = {}) {
   catch { throw { code: 'unavailable', message: 'No connection. Check your signal and try again.' }; }
   let j; try { j = await r.json(); } catch { throw { code: 'unavailable', message: 'The website did not answer. Try again.' }; }
   if (r.ok) return j;
-  if (r.status === 401 && a !== 'state') location.reload();
+  if (r.status === 401 && a !== 'state') { try { localStorage.removeItem('jt-cache'); } catch { } location.reload(); }
   throw { code: 'refused', message: j.error || 'That did not work.' };
 }
 
 export async function connect(app) {
   const { $, esc, draw, toast } = app;
-  const st = await call('state');
+  for (const [rel, href] of [['manifest', 'manifest.json'], ['apple-touch-icon', 'icon-180.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l); }
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  // The last copy stays on this phone so the app opens with no signal. Signing out clears it.
+  const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }, clear: () => { for (const k of ['jt-cache', 'jt-queue']) try { localStorage.removeItem(k); } catch { } } };
+  const kept = store.get('jt-cache'); let st;
+  try { st = await call('state'); } catch (x) { if (x.code !== 'unavailable' || !kept) throw x; st = { ...kept.st, user: kept.user }; }
   const form = (title, text, fields, button, submit) => new Promise(done => {
     $('nav').hidden = true;
     $('#view').innerHTML = `<form class="card" id="auth" style="max-width:460px;width:100%;margin:auto;display:grid;gap:14px"><h2>${title}</h2>${text ? `<p class="soft">${text}</p>` : ''}${fields.map(([id, label, type, auto]) => `<label>${label}<input id="a-${id}" name="${id}" type="${type}" autocomplete="${auto}" required></label>`).join('')}<p class="bad" id="aerr" role="alert"></p><button class="go">${button}</button></form>`;
@@ -38,28 +43,46 @@ export async function connect(app) {
     location.replace('./' + (secret ? '' : location.hash)); location.reload(); return new Promise(() => {});
   }
 
+  if (kept && kept.user.id !== st.user.id) store.clear();
   const back = location.origin + location.pathname, qs = new URLSearchParams(location.search);
   if (qs.get('state')) {                          // returning from Dropbox
     history.replaceState(null, '', location.pathname + '#people');
-    if (qs.get('code')) try { await call('dropbox_finish', { code: qs.get('code'), state: qs.get('state') }); st.dropbox = true; toast('Dropbox is connected'); } catch (x) { toast(x.message); }
+    if (qs.get('state').startsWith('qb')) { if (qs.get('code')) try { await call('qb_finish', { code: qs.get('code'), state: qs.get('state'), realm: qs.get('realmId') || '' }); toast('QuickBooks is connected. Pick the item for quotes next.'); } catch (x) { toast(x.message); } }
+    else if (qs.get('code')) try { await call('dropbox_finish', { code: qs.get('code'), state: qs.get('state') }); st.dropbox = true; toast('Dropbox is connected'); } catch (x) { toast(x.message); }
     else toast('Dropbox was not connected');
   }
-  $('nav').hidden = false;
-  const out = document.createElement('button'); out.type = 'button'; out.className = 'link'; out.textContent = 'Sign out'; out.style.marginLeft = 'auto';
-  out.onclick = async () => { try { await call('logout'); } finally { location.replace('./'); location.reload(); } };
-  $('nav').append(out);
+  $('nav').hidden = false; $('nav').classList.toggle('few', !st.user.money);
 
-  const me = st.user, subs = {}, snaps = {}; let rev = null, busy = null, late = 0;
+  const me = st.user, subs = {}, snaps = kept?.user.id === st.user.id ? kept.docs : {}; let rev = null, busy = null, late = 0;
   const snap = k => ({ docs: (snaps[k] || []).map(d => ({ id: d.id, exists: true, data: () => d.data })), metadata: { fromCache: false } });
+  // Entries made with no signal wait here and go in order once there is one. Ids are made on the phone, so nothing is saved twice.
+  let queue = store.get('jt-queue') || [];
+  const keep = () => store.set('jt-queue', queue), waiting = () => app.note(queue.length ? `${queue.length} ${queue.length > 1 ? 'entries' : 'entry'} saved on this phone. Will send when there is signal.` : '');
+  function local({ op, coll, id, data }) {
+    const l = [...(snaps[coll] || [])], i = l.findIndex(d => d.id === id);
+    if (op === 'delete') { if (i >= 0) l.splice(i, 1); } else { const d = { id, data: { ...(op === 'update' && i >= 0 ? l[i].data : {}), ...data } }; i >= 0 ? l[i] = d : l.push(d); }
+    snaps[coll] = l; (subs[coll] || []).forEach(f => f(snap(coll)));
+  }
+  async function flush() {
+    while (queue.length) {
+      try { await call('write', queue[0]); } catch (x) { if (x.code === 'unavailable') { waiting(); throw x; } toast('One entry was not accepted: ' + x.message); rev = null; }
+      queue.shift(); keep(); rev = null;
+    }
+  }
   async function pull() {
+    await flush();
     const j = await call('pull', { since: rev }); late = 0; app.note('');
     if (!j.docs) return;
     rev = j.rev; const was = JSON.stringify([me.admin, me.money]); Object.assign(me, j.user); if (JSON.stringify([me.admin, me.money]) !== was) location.reload();
     for (const k of COLLS) { snaps[k] = j.docs[k]; }
     for (const k of COLLS) (subs[k] || []).forEach(f => f(snap(k)));
+    store.set('jt-cache', { user: me, st: { dropbox: st.dropbox, claude: st.claude, quickbooks: st.quickbooks }, docs: snaps });
   }
-  const refresh = () => busy ||= pull().catch(() => { if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
-  const write = async (op, p, data) => { const [coll, id] = p.split('/'); await call('write', { op, coll, id, data }); if (busy) await busy; await refresh(); };
+  const refresh = () => busy ||= pull().catch(() => { if (queue.length) waiting(); else if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
+  const write = async (op, p, data) => { const [coll, id] = p.split('/'); const e = { op, coll, id, data };
+    if (queue.length) { queue.push(e); keep(); local(e); refresh(); return; }
+    try { await call('write', e); } catch (x) { if (x.code !== 'unavailable') throw x; queue.push(e); keep(); local(e); waiting(); return; }
+    if (busy) await busy; await refresh(); };
   const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
   const doc = p => ({ id: p.split('/')[1], set: d => write('set', p, d), update: d => write('update', p, d), delete: () => write('delete', p) });
   const db = { doc, collection: k => ({ doc: () => doc(k + '/' + uid()), onSnapshot: f => { (subs[k] ||= []).push(f); if (snaps[k]) f(snap(k)); else refresh(); } }) };
@@ -81,7 +104,7 @@ export async function connect(app) {
     if (!st.dropbox) return `<section class="card"><h2>Documents</h2><p class="soft">${me.admin ? 'Connect Dropbox on the People page to store photos, plans and invoices here.' : 'Documents are not turned on yet.'}</p></section>`;
     const f = F[job] || {}; if (!f.list && !f.busy && !f.err) setTimeout(() => load(job));
     const g = types().map(([k, n]) => [k, n, (f.list || []).filter(x => x.type === k)]).filter(x => x[2].length);
-    return `<section class="card"><div class="row sp"><h2>Documents</h2><button type="button" class="go" data-act="upload" data-id="${esc(job)}">Add documents</button></div><p class="small soft">Kept in this project's Dropbox folder. Anything added there shows here too.</p>
+    return `<section class="card"><div class="row sp"><h2>Documents</h2><div class="row">${me.money ? `<button type="button" data-act="measure" data-id="${esc(job)}">Measure with Claude</button>` : ''}<button type="button" class="go" data-act="upload" data-id="${esc(job)}">Add documents</button></div></div><p class="small soft">Kept in this project's Dropbox folder. Anything added there shows here too.</p>
       <p role="status" id="upmsg">${esc(up)}</p>${f.err ? `<p class="bad">${esc(f.err)}</p>` : ''}${!f.list && !f.err ? '<p class="soft">Loading documents…</p>' : ''}${f.list && !g.length ? '<p class="soft">No documents yet.</p>' : ''}
       ${g.map(([k, n, l]) => `<h3 style="margin-top:16px">${n}</h3>${k === 'photos' ? `<div class="pics">${l.map(x => `<a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></a>`).join('')}</div>` : ''}<ul class="list">${l.map(x => `<li><div><a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a><br><span class="small soft">${size(x.size)}, ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>${me.money ? `<button type="button" class="link bad" data-act="fileDel" data-id="${esc(x.id)}">Delete</button>` : ''}</li>`).join('')}</ul>`).join('')}</section>`;
   }
@@ -114,9 +137,30 @@ export async function connect(app) {
     if (!me.admin) return '';
     if (!users) { setTimeout(loadUsers); return '<section class="card"><h2>Sign-ins</h2><p class="soft">Loading…</p></section>'; }
     return `<section class="card"><div class="row sp"><h2>Sign-ins</h2><button type="button" class="go" data-act="user">Add a sign-in</button></div><p class="small soft">Owners see everything. Everyone else sees only the projects you pick.</p><ul class="list">${users.map(u => `<li><div>${esc(u.name)}<br><span class="small soft">${esc(u.email)}, ${!u.on ? 'turned off' : u.admin ? 'owner' : `${u.jobs.length} project${u.jobs.length === 1 ? '' : 's'}, ${u.seesMoney ? 'sees money' : 'no prices or pay'}`}${u.on && !u.ready ? ', has not signed in yet' : ''}</span></div>${u.on ? `<button type="button" class="link" data-act="invite" data-id="${esc(u.id)}">${u.ready ? 'Reset password' : 'Get link'}</button>` : ''}<button type="button" class="link" data-act="user" data-id="${esc(u.id)}">Edit</button></li>`).join('')}</ul></section>
-      <section class="card"><div class="row sp"><h2>Dropbox</h2>${box.on ? '<button type="button" data-act="dropOff">Disconnect</button>' : '<button type="button" class="go" data-act="dropbox">Connect Dropbox</button>'}</div><p class="soft">${box.on ? `Connected. Project folders are kept in ${esc(box.root || 'the app’s own Dropbox folder')}.` : 'Not connected. Documents need this.'}</p></section>`;
+      <section class="card"><div class="row sp"><h2>Dropbox</h2>${box.on ? '<button type="button" data-act="dropOff">Disconnect</button>' : '<button type="button" class="go" data-act="dropbox">Connect Dropbox</button>'}</div><p class="soft">${box.on ? `Connected. Project folders are kept in ${esc(box.root || 'the app’s own Dropbox folder')}.` : 'Not connected. Documents need this.'}</p></section>${outside()}`;
   }
+  // ---------- Claude and QuickBooks
+  let links = null, lbusy = false;
+  async function loadLinks() { if (lbusy) return; lbusy = true; try { links = await call('links'); } catch (x) { links = { err: x.message, items: [] }; } lbusy = false; st.claude = links.claude; st.quickbooks = links.qb && links.item; draw(); }
+  function outside() {
+    if (!links) { setTimeout(loadLinks); return ''; }
+    return `<section class="card"><div class="row sp"><h2>Claude</h2><button type="button" data-act="claudeKey">${links.claude ? 'Change key' : 'Add key'}</button></div><p class="soft">${links.claude ? `Connected. ${links.today} of 40 photo checks used today.` : 'Not connected. Add an API key from platform.claude.com to measure from photos. Anthropic bills it by use.'}</p></section>
+      <section class="card"><div class="row sp"><h2>QuickBooks</h2>${links.qb ? '<button type="button" data-act="qbOff">Disconnect</button>' : '<button type="button" data-act="qbKeys">Connect QuickBooks</button>'}</div><p class="soft">${links.err ? esc(links.err) : links.qb ? 'Connected. Quotes go in as estimates, and invoices are made from them.' : 'Not connected. It needs a QuickBooks developer app first.'}</p>${links.qb ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : ''}</section>`;
+  }
+  document.addEventListener('change', async e => { if (e.target.id === 'qbitem') try { await call('qb_item', { id: e.target.value }); toast('Saved'); loadLinks(); } catch (x) { toast(x.message); } });
+  // The owner types keys here. They go straight to the private folder on the server and are never shown again.
+  const secretBox = (id, label) => `<label>${label}<input type="password" id="f-${id}" name="${id}" autocomplete="off"></label>`;
   const { FORMS, F: fld, D } = app;
+  FORMS.claudeKey = () => ({ title: 'Claude API key', fields: [fld('k', '', 'html', secretBox('key', 'Key, starting with sk-ant-') + '<p class="small soft">Leave blank and save to remove it.</p>')], async save(v) { await call('claude_key', { key: v.key.trim() }); await loadLinks(); } });
+  FORMS.qbKeys = () => ({ title: 'Connect QuickBooks', fields: [fld('k', '', 'html', `<p class="small soft">From your app at developer.intuit.com, under Production keys. Its redirect address must be ${esc(back)}</p>` + secretBox('client', 'Client ID') + secretBox('secret', 'Client secret'))], async save(v) { const r = await call('qb_start', { client: v.client.trim(), secret: v.secret.trim(), back }); location.href = r.url; await new Promise(() => { }); } });
+  FORMS.measure = job => {
+    const pics = (F[job]?.list || []).filter(x => x.type === 'photos' || /\.(jpe?g|png|heic|webp)$/i.test(x.name)).slice(0, 60);
+    if (!st.claude) return { title: 'Measure with Claude', fields: [fld('h', '', 'html', '<p>Claude is not connected yet. An owner can add the key on the More page.</p>')], info: 1 };
+    return { title: 'Measure with Claude', saveText: 'Measure', busyText: 'Claude is looking at the photos. This can take a minute or two.', fields: [
+      fld('p', '', 'html', pics.length ? `<p class="small soft">Pick up to 6 photos.</p><div class="pics pick">${pics.map(x => `<label><input type="checkbox" name="pic-${esc(x.id)}"><img alt="${esc(x.name)}" loading="lazy" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></label>`).join('')}</div>` : '<p>Add photos to this project first.</p>'),
+      fld('known', 'One real size you can see', 'text', '', { help: 'For example: the garage door is 16 feet wide. This makes a big difference.' }), fld('ask', 'What do you need?', 'area', '', { help: 'For example: size the driveway and give yards at 5 inches' })],
+      long: 1, async save(v) { const files = Object.keys(v).filter(k => k.startsWith('pic-') && v[k]).map(k => k.slice(4)); if (!files.length || files.length > 6) throw new app.Bad('Pick 1 to 6 photos.'); await call('measure', { job, files, known: v.known.trim(), ask: v.ask.trim() }); await refresh(); app.tab('files'); } };
+  };
   FORMS.user = id => {
     const u = (users || []).find(x => x.id === id) || { on: true, jobs: [] };
     return { title: id ? 'Edit sign-in' : 'Add a sign-in', fields: [fld('name', 'Name', 'text', u.name), fld('email', 'Email', 'text', u.email), fld('admin', 'Owner: sees and changes everything', 'check', u.admin), fld('money', 'Can see prices, costs and pay on their projects', 'check', u.seesMoney), fld('on', 'Sign-in is on', 'check', u.on), fld('h', '', 'html', '<h3>Projects</h3><p class="soft small">They see only the ones ticked. Owners see all of them.</p>'), ...D.jobs.map(j => fld('j-' + j.id, esc(j.name), 'check', u.jobs.includes(j.id)))],
@@ -128,12 +172,19 @@ export async function connect(app) {
   FORMS.dropbox = () => ({ title: 'Connect Dropbox', fields: [fld('key', 'Dropbox app key', 'text', box?.key || ''), fld('root', 'Folder for projects', 'text', box?.root || '', { help: 'Leave blank to use the app’s own Dropbox folder.' })], async save(v) { const r = await call('dropbox_start', { key: v.key.trim(), root: v.root.trim(), back }); location.href = r.url; await new Promise(() => {}); } });
   FORMS.upload = job => ({ title: 'Add documents', fields: [fld('type', 'Kind of document', 'select', 'photos', { opts: types().filter(t => t[0] !== 'other') }), fld('files', '', 'html', '<label>Files<input type="file" id="f-files" multiple></label>')],
     async save(v) { const l = [...$('#f-files').files]; if (!l.length) throw new app.Bad('Pick at least one file.'); setTimeout(() => send(job, v.type, l)); } });
+  const qbDo = (what, send) => async (id, b) => {
+    if (send && !b.dataset.sure) { const q = D.quotes.find(x => x.id === id); b.dataset.sure = 1; b.textContent = `Email it to ${q?.email || 'the customer'}?`; return; }
+    b.disabled = true; try { await call('qb_quote', { id, what, send }); await refresh(); toast(send ? 'Emailed from QuickBooks' : 'Saved in QuickBooks'); draw(); } catch (x) { b.disabled = false; toast(x.message); }
+  };
   const acts = {
+    qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true),
+    async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
+    async signOut(id, b) { if (queue.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); location.replace('./'); location.reload(); },
     invite,
     async fileDel(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete from Dropbox?'; return; } b.disabled = true; try { await call('file_delete', { id }); toast('Deleted. Dropbox keeps deleted files for a while.'); } catch (x) { toast(x.message); } load(app.job()); },
     async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); } catch (x) { toast(x.message); } },
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const id = await one(job, type, f, say); setTimeout(() => load(job)); return id; };
-  return { db, dl, me, docs, admin, acts, attach, dropbox: () => st.dropbox };
+  return { db, dl, me, docs, admin, acts, attach, dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }

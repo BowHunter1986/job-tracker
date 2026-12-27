@@ -2,6 +2,7 @@
 import http.server, json, os, re, socketserver, subprocess, tempfile, threading, time, urllib.request, urllib.error, urllib.parse, http.cookiejar
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AI, QB = [], []
 BOX, SES, N = {}, {}, [0]          # path_lower -> entry
 def nid(): N[0] += 1; return f'id:f{N[0]:06d}aa'
 def full(p):
@@ -18,9 +19,23 @@ class Dbx(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def out(self, c, o, ct='application/json'):
         b = o if isinstance(o, bytes) else json.dumps(o).encode(); self.send_response(c); self.send_header('Content-Type', ct); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
-    def do_GET(self): self.out(200, b'FILE:' + self.path.encode(), 'text/plain')
+    def do_GET(self):
+        if self.path.startswith('/qb/v3/'): self.path = self.path[3:]; return self.qb({})
+        self.out(200, b'FILE:' + self.path.encode(), 'text/plain')
+    def qb(self, b):
+        assert self.headers['Authorization'] == 'Bearer QA'; u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); k = u.path.split('/')[4:]; QB.append((k, q, b))
+        if k[0] == 'query':
+            if ' Item ' in q['query'][0]: return self.out(200, {'QueryResponse': {'Item': [{'Id': '7', 'Name': 'Concrete', 'Type': 'Service'}, {'Id': '8', 'Name': 'Cat', 'Type': 'Category'}]}})
+            return self.out(200, {'QueryResponse': {}})
+        t = k[0].capitalize(); self.out(200, {t: {'Id': {'customer': '55', 'estimate': '900', 'invoice': '901'}[k[0]], 'SyncToken': '0'}})
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))); k = self.path
+        if k == '/qb/token': return self.out(200, {'access_token': 'QA', 'refresh_token': 'QR', 'expires_in': 3600})
+        if k.startswith('/v3/') or k.startswith('/qb/v3/'): self.path = k.replace('/qb', '', 1) if k.startswith('/qb') else k; return self.qb(json.loads(body or '{}'))
+        if k == '/claude':
+            m = json.loads(body); AI.append((self.headers['x-api-key'], m))
+            a = {'summary': 'About 20 by 36 feet.', 'measurements': [{'what': 'Driveway', 'value': 720, 'low': 680, 'high': 760, 'unit': 'sq ft', 'basis': 'Garage door'}], 'lines': [{'desc': '<b>Flatwork</b>', 'qty': 720, 'unit': 'sq ft'}], 'drawing': [{'label': 'Drive', 'closed': True, 'points': [{'x': 0, 'y': 0}, {'x': 20, 'y': 0}, {'x': 20, 'y': 36}, {'x': 0, 'y': 36}]}], 'questions': ['How thick?'], 'warnings': []}
+            return self.out(200, {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': json.dumps(a)}]})
         if k == '/token':
             f = urllib.parse.parse_qs(body.decode()); assert 'client_secret' not in f
             return self.out(200, {'access_token': 'AT', 'refresh_token': 'RT', 'expires_in': 14400})
@@ -48,7 +63,7 @@ class Dbx(http.server.BaseHTTPRequestHandler):
         self.out(400, {'error_summary': 'unknown ' + k})
 class T(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
 dsrv = T(('127.0.0.1', 0), Dbx); DP = dsrv.server_port; threading.Thread(target=dsrv.serve_forever, daemon=True).start()
-tmp = tempfile.mkdtemp(); CODE = 'ab' * 16
+SHOTS = tempfile.mkdtemp(); tmp = tempfile.mkdtemp(); CODE = 'ab' * 16
 open(tmp + '/setup-code.txt', 'w').write(CODE)
 json.dump([{'coll': 'jobs', 'id': 'j1', 'data': {'name': 'North slab', 'status': 'In progress', 'price': 17000, 'paid': 0, 'est': {}, 'notes': 'secret note', 'details': 'Slab 30 by 40', 'start': '2026-12-01'}},
            {'coll': 'jobs', 'id': 'j2', 'data': {'name': 'South wall', 'status': 'Bid', 'price': 99, 'est': {}}},
@@ -56,7 +71,7 @@ json.dump([{'coll': 'jobs', 'id': 'j1', 'data': {'name': 'North slab', 'status':
            {'coll': 'machines', 'id': 'm1', 'data': {'name': 'Loader', 'rate': 30, 'bill': 120, 'active': True, 'order': 1}},
            {'coll': 'costs', 'id': 'c1', 'data': {'jobId': 'j1', 'amount': 1200, 'cat': '5383', 'billIn': True}}], open(tmp + '/import.json', 'w'))
 import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); PP = s.getsockname()[1]; s.close()
-php = subprocess.Popen(['php', '-S', f'127.0.0.1:{PP}', '-t', ROOT], env={**os.environ, 'JT_PRIVATE': tmp, 'JT_DROPBOX': f'http://127.0.0.1:{DP}', 'PHP_CLI_SERVER_WORKERS': '4'}, stderr=open(tmp + '/log', 'w'))
+php = subprocess.Popen(['php', '-S', f'127.0.0.1:{PP}', '-t', ROOT], env={**os.environ, 'JT_PRIVATE': tmp, 'JT_DROPBOX': f'http://127.0.0.1:{DP}', 'JT_CLAUDE': f'http://127.0.0.1:{DP}/claude', 'JT_QB': f'http://127.0.0.1:{DP}/qb', 'PHP_CLI_SERVER_WORKERS': '4'}, stderr=open(tmp + '/log', 'w'))
 BASE = f'http://127.0.0.1:{PP}/'
 class C:
     def __init__(s): s.o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -88,7 +103,7 @@ try:
     ok('files list makes the project folders', boss('files', {'job': 'j1'})[0] == 200 and '/jobs/2026-12 north slab/04 photos' in BOX and '/jobs/2026-12 north slab/07 receipts' in BOX, list(BOX))
     d = crew('pull')[1]['docs']; t = json.dumps(d)
     ok('crew sees only their project', [j['id'] for j in d['jobs']] == ['j1'])
-    ok('crew never receives money', not re.search(r'price|paid|"rate"|"bill"|secret|1200|17000', t) and d['costs'] == [], t)
+    ok('crew never receives money', not re.search(r'"price"|"paid"|"rate"|"bill"|secret|1200|17000', t) and d['costs'] == [], t)
     ok('crew sees the details', 'Slab 30 by 40' in t)
     w = lambda c, op, coll, i, data=None: c('write', {'op': op, 'coll': coll, 'id': i, 'data': data or {}})[0]
     ok('crew logs hours and machine hours', w(crew, 'set', 'hours', 'h1', {'jobId': 'j1', 'personId': 'p1', 'name': 'zzz', 'hours': 8, 'rate': 1, 'bill': 1, 'date': '2026-12-26'}) == 200 and w(crew, 'set', 'equip', 'q1', {'jobId': 'j1', 'personId': 'm1', 'hours': 3, 'date': '2026-12-26'}) == 200)
@@ -119,17 +134,45 @@ try:
     ok('crew cannot delete files, lead can', crew('file_delete', {'id': pic})[0] == 403 and lead('file_delete', {'id': far})[0] == 404 and lead('file_delete', {'id': inv})[0] == 200)
     add('/Jobs/2026-12 Twin', 'folder'); w(boss, 'set', 'jobs', 't1', {'name': 'Twin', 'start': '2026-12-01'}); w(boss, 'set', 'jobs', 't2', {'name': 'Twin', 'start': '2026-12-01'}); boss('files', {'job': 't1'}); boss('files', {'job': 't2'})
     ok('two projects never share a folder', '/jobs/2026-12 twin (1)' in BOX)
+    # quotes, Claude and QuickBooks
+    L = [{'desc': "Slab, 5 inch", 'qty': 720, 'unit': 'sq ft', 'price': 10.5}]
+    ok('quotes: lead can, crew cannot', w(lead, 'set', 'quotes', 'q9', {'jobId': 'j1', 'number': 1001, 'customer': "Pat O'Neil", 'email': 'pat@x.co', 'status': 'Accepted', 'lines': L, 'qbId': 'forged'}) == 200 and w(crew, 'set', 'quotes', 'q8', {'jobId': 'j1', 'lines': L}) == 403 and w(lead, 'set', 'prices', 'x', {'name': 'x', 'price': 1}) == 403)
+    ok('bad quote lines refused', w(boss, 'set', 'quotes', 'q7', {'jobId': 'j1', 'lines': [{'desc': 'x', 'qty': '1', 'price': 2}]}) == 400)
+    ok('crew receives no quotes', 'q9' not in json.dumps(crew('pull')[1]))
+    ok('Claude needs a key first', lead('measure', {'job': 'j1', 'files': [pic]})[0] == 409 and lead('claude_key', {'key': 'sk-ant-secret1'})[0] == 403)
+    boss('claude_key', {'key': 'sk-ant-secret1'})
+    ok('Claude: project rules hold', crew('measure', {'job': 'j1', 'files': [pic]})[0] == 403 and lead('measure', {'job': 'j2', 'files': [far]})[0] == 404 and lead('measure', {'job': 'j1', 'files': [far]})[0] == 404 and AI == [])
+    s1, r1 = lead('measure', {'job': 'j1', 'files': [pic], 'known': 'Garage door is 16 ft', 'ask': 'Size it'})
+    ok('Claude: photo goes in, answer is saved', s1 == 200 and AI[0][0] == 'sk-ant-secret1' and any(c['type'] == 'image' for c in AI[0][1]['messages'][0]['content']) and 'Garage door is 16 ft' in json.dumps(AI[0][1]) and len(lead('pull')[1]['docs']['studies']) == 1, r1)
+    ok('QuickBooks is owner only', lead('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 403 and boss('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 409)
+    st = urllib.parse.parse_qs(boss('qb_start', {'client': 'cid', 'secret': 'topsecret', 'back': BASE})[1]['url'])['state'][0]
+    ok('QuickBooks connects', boss('qb_finish', {'code': 'c', 'state': st, 'realm': '12345678'})[0] == 200)
+    lk = boss('links')[1]; ok('keys are never sent back', 'secret' not in json.dumps([lk, boss('state')[1], boss('dropbox_info')[1]]) and [i['name'] for i in lk['items']] == ['Concrete'], lk)
+    ok('an item must be picked', boss('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 409); boss('qb_item', {'id': '7'}); QB.clear()
+    ok('estimate goes to QuickBooks and is emailed', boss('qb_quote', {'id': 'q9', 'what': 'Estimate', 'send': True})[0] == 200)
+    e = next(b for k, q, b in QB if k == ['estimate']); snd = [q for k, q, b in QB if k == ['estimate', '900', 'send']]
+    ok('amounts and email are right', e['Line'][0]['Amount'] == 7560 and e['CustomerRef']['value'] == '55' and 'Id' not in e and snd[0]['sendTo'] == ['pat@x.co'] and "Pat O\\'Neil" in QB[0][1]['query'][0], QB)
+    boss('qb_quote', {'id': 'q9', 'what': 'Invoice'}); boss('qb_quote', {'id': 'q9', 'what': 'Invoice'}); iv = [b for k, q, b in QB if k == ['invoice']]
+    ok('one invoice only, linked to the estimate', len(iv) == 1 and iv[0]['LinkedTxn'][0]['TxnId'] == '900')
     b = boss('user_save', {'id': cid, 'name': 'crew', 'email': 'crew@x.co', 'on': False, 'jobs': []}); ok('turning off a sign-in ends it', crew('pull')[0] == 401 and C()('login', {'email': 'crew@x.co', 'password': PW})[0] == 403)
     bk = [e for e in BOX.values() if 'backups' in e['path_lower'] and e['.tag'] == 'file']
     lim = C(); codes = [lim('login', {'email': 'boss@x.co', 'password': 'nope'})[0] for _ in range(10)]; ok('password guessing is stopped', codes[-1] == 429)
-    import glob, sqlite3; f = glob.glob(tmp + '/backups/*.sqlite')[0]; raw = sqlite3.connect(f); ok('daily backup holds no sign-ins or keys', raw.execute('select count(*) from docs').fetchone()[0] > 0 and raw.execute("select count(*) from sessions").fetchone()[0] == 0 and raw.execute("select count(*) from users where hash is not null").fetchone()[0] == 0 and raw.execute("select count(*) from settings where k like 'dbx_%'").fetchone()[0] == 0)
+    import glob, sqlite3; f = glob.glob(tmp + '/backups/*.sqlite')[0]; raw = sqlite3.connect(f); ok('daily backup holds no sign-ins or keys', raw.execute('select count(*) from docs').fetchone()[0] > 0 and raw.execute("select count(*) from sessions").fetchone()[0] == 0 and raw.execute("select count(*) from users where hash is not null").fetchone()[0] == 0 and raw.execute("select count(*) from settings where k like 'dbx_%' or k like 'qb_%' or k like 'ai_%'").fetchone()[0] == 0)
     with sync_playwright() as p:                   # the real page, on a phone-sized screen
         br = p.chromium.launch(); g = br.new_context(viewport={'width': 375, 'height': 760}).new_page(); errs = []; g.on('pageerror', lambda e: errs.append(str(e)))
         g.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
         g.goto(BASE + 'index.html'); g.fill('#a-email', 'lead@x.co'); g.fill('#a-password', PW); g.click('#auth button'); g.wait_for_selector('.job'); ok('page: sign in and see one project', g.locator('.job').count() == 1)
-        g.click('.job'); g.wait_for_selector('text=dropped.pdf', timeout=8000) if g.locator('[data-tab=files]').count() == 0 else (g.click('[data-tab=files]'), g.wait_for_selector('text=dropped.pdf', timeout=8000))
-        if g.locator('[data-tab=costs]').count(): g.click('[data-tab=costs]')
-        g.locator('main [data-act=cost]').first.click(); g.fill('#f-amount', '55.10'); g.set_input_files('#f-file', {'name': 'receipt.jpg', 'mimeType': 'image/jpeg', 'buffer': b'abc'}); g.click('#fsave'); g.wait_for_selector('main >> text=Receipt', timeout=8000)
+        g.click('.job'); g.click('[data-tab=files]'); g.wait_for_selector('text=dropped.pdf', timeout=8000)
+        g.locator('main [data-act=cost]').first.click(); g.fill('#f-amount', '55.10'); g.set_input_files('#f-file', {'name': 'receipt.jpg', 'mimeType': 'image/jpeg', 'buffer': b'abc'}); g.click('#fsave'); g.wait_for_selector('#dlg', state='hidden'); g.click('[data-tab=money]'); g.wait_for_selector('main >> text=Receipt', timeout=8000)
         ok('page: a cost with a receipt photo', any(e['path_lower'].endswith('07 receipts/receipt.jpg') for e in BOX.values()))
-        ok('page: fits a phone', g.evaluate('document.documentElement.scrollWidth-innerWidth') == 0); g.screenshot(path=tmp + '/page.png', full_page=True); ok('page: no errors', errs == [], errs); print('screens in', tmp)
+        wide = lambda: g.evaluate('document.documentElement.scrollWidth-innerWidth'); shot = lambda n: (g.wait_for_timeout(250), g.screenshot(path=f'{SHOTS}/{n}.png')); W = []
+        for t in ['over', 'list', 'time', 'money', 'files']: g.click(f'[data-tab={t}]'); g.wait_for_timeout(400); W.append(wide()); shot(t)
+        ok('page: Claude result shows as text, with a drawing', g.locator('.plan').count() == 1 and g.locator('.plan >> text=36 ft').count() >= 1)
+        g.click('[data-act=quoteFrom]'); g.fill('[data-q=price]', '10'); g.fill('#f-customer', 'Pat'); ok('page: quote adds up', '$7,200' in g.inner_text('#qtot')); shot('quoteform'); g.click('#fsave'); g.wait_for_selector('.sheet'); ok('page: names in quotes are never code', g.locator('.sheet b >> text=Flatwork').count() == 0 and '<b>Flatwork</b>' in g.inner_text('.sheet')); W.append(wide()); shot('quote')
+        g.click('nav a[href="#quotes"]'); W.append(wide()); shot('quotes'); g.click('[data-act=calc]'); g.fill('#f-l', '36'); g.fill('#f-w', '20'); g.fill('#f-t', '5'); ok('page: calculator', '12.25 yards to order (11.11 exact, 720 sq ft)' in g.inner_text('#cout'), g.inner_text('#cout')); shot('calc'); g.click('[data-act=close]')
+        g.click('nav [data-act=add]'); shot('add'); g.click('.grid2 [data-act=log]'); ok('page: Add opens hours', g.locator('.who').count() == 2); g.select_option('#f-jobId', 'j1')
+        g.context.set_offline(True); g.locator('.who input').first.fill('6'); g.click('#fsave'); g.wait_for_selector('text=saved on this phone', timeout=8000); g.click('nav a[href="#hours"]'); g.wait_for_selector('main >> text=6 h', timeout=5000); ok('page: hours saved with no signal', True); W.append(wide()); shot('offline')
+        g.context.set_offline(False); g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('page: they send once the signal is back', [h['data']['hours'] for h in boss('pull')[1]['docs']['hours'] if h['data']['hours'] == 6] == [6] and g.inner_text('#note') == '')
+        g.click('nav a[href="#jobs"]'); shot('jobs'); g.set_viewport_size({'width': 1200, 'height': 800}); shot('desktop'); g.set_viewport_size({'width': 375, 'height': 760})
+        ok('page: fits a phone', set(W) == {0}, W); ok('page: no errors', errs == [], errs); print('screens in', SHOTS)
 finally: php.terminate()
