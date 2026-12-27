@@ -185,7 +185,7 @@ function dbx_token(bool $fresh = false): string {
   if (!$fresh && (int)setting('dbx_exp') > time() + 120) return (string)setting('dbx_access');
   [$s, $b] = http(dbx_url('token'), ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $r, 'client_id' => setting('dbx_key')]));
   $j = json_decode($b, true);
-  if ($s !== 200) stop(502, 'Dropbox needs to be connected again. An owner can do that on the People page.');
+  if ($s !== 200) stop(502, 'Dropbox needs to be connected again. An owner can do that on the More page.');
   put('dbx_access', $j['access_token']); put('dbx_exp', (string)(time() + (int)$j['expires_in']));
   return $j['access_token'];
 }

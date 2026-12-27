@@ -101,7 +101,7 @@ export async function connect(app) {
   setInterval(() => { const j = app.job(); if (j && !document.hidden && !up) load(j); }, 30000);
   const types = () => TYPES.filter(t => me.money || OPEN.includes(t[0]));
   function docs(job) {
-    if (!st.dropbox) return `<section class="card"><h2>Documents</h2><p class="soft">${me.admin ? 'Connect Dropbox on the People page to store photos, plans and invoices here.' : 'Documents are not turned on yet.'}</p></section>`;
+    if (!st.dropbox) return `<section class="card"><h2>Documents</h2><p class="soft">${me.admin ? 'Connect Dropbox on the More page to store photos, plans and invoices here.' : 'Documents are not turned on yet.'}</p></section>`;
     const f = F[job] || {}; if (!f.list && !f.busy && !f.err) setTimeout(() => load(job));
     const g = types().map(([k, n]) => [k, n, (f.list || []).filter(x => x.type === k)]).filter(x => x[2].length);
     return `<section class="card"><div class="row sp"><h2>Documents</h2><div class="row">${me.money ? `<button type="button" data-act="measure" data-id="${esc(job)}">Measure with Claude</button>` : ''}<button type="button" class="go" data-act="upload" data-id="${esc(job)}">Add documents</button></div></div><p class="small soft">Kept in this project's Dropbox folder. Anything added there shows here too.</p>
