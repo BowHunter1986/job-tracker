@@ -41,4 +41,4 @@ with sync_playwright() as p:
   g.wait_for_timeout(50);print(g.evaluate('saved[0].data'))
   g.click('a[href="#jobs"]');wide('jobs');g.emulate_media(color_scheme='dark');g.screenshot(path='/tmp/jobs.png',full_page=True)
   g.click('.job');same('greg costed',g.inner_text('.big'),'$6,400');g.click('[data-act=job]');g.click('[data-act=del]');print(g.inner_text('[data-act=del]'));g.click('[data-act=del]');g.wait_for_timeout(80);print('after',g.evaluate('Object.fromEntries(Object.entries(S).map(([k,v])=>[k,Object.keys(v).length]))'));same('page errors',errs,[])
-  h=c.browser.new_page();h.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file') else r.abort());h.goto('file://'+ROOT+'/index.html');h.wait_for_timeout(200);same('without a database',h.inner_text('#view h2'),'Not ready at this address yet')
+  h=c.browser.new_page();h.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file') else r.abort());h.goto('file://'+ROOT+'/index.html');h.wait_for_timeout(200);same('without a database',h.inner_text('#view h2'),'The job tracker did not load')

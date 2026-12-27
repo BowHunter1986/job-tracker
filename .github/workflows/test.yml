@@ -17,4 +17,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install playwright && playwright install --with-deps chromium
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, pdo_sqlite
       - run: python3 tests/test_app.py
+      - run: python3 tests/test_server.py

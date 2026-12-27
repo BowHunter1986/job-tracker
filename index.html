@@ -34,6 +34,7 @@ header h1{font-size:30px;line-height:1.05;font-weight:800}
 nav{display:flex;gap:4px;margin-top:12px}
 nav a{padding:10px 16px;color:#1b1b19;font-weight:800;text-decoration:none;border-radius:10px 10px 0 0;min-height:44px}
 nav a[aria-current]{background:var(--bg);color:var(--ink)}
+nav[hidden]{display:none}nav .link{color:#1b1b19}
 header :focus-visible{outline-color:#1b1b19}
 #note{background:var(--ink);color:var(--bg);padding:10px 16px;text-align:center}
 #note:empty{display:none}
@@ -54,6 +55,7 @@ header :focus-visible{outline-color:#1b1b19}
 .chips button{border-width:2px;border-color:var(--line);padding:4px 14px}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .list{list-style:none;margin:8px 0 0;padding:0}.list li{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .list li>div:first-child{flex:1;overflow-wrap:anywhere}.list .amt{font-weight:800;white-space:nowrap}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}.pics a{aspect-ratio:1;background:var(--slab);border-radius:6px;overflow:hidden}.pics img{width:100%;height:100%;object-fit:cover;display:block;font-size:13px}main a{color:inherit}
 .cat{border-top:1px solid var(--line);padding:10px 0}.cat .slab{height:12px;margin:6px 0 0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:9px 5px;text-align:right;border-top:1px solid var(--line)}thead th{border:0;color:var(--soft);font-weight:600}th:first-child{text-align:left}td.t{font-weight:800}
 </style>
@@ -91,26 +93,33 @@ const CATS=[['5381','Ready-mix concrete'],['5382','Rock and base'],['5383','Lumb
 const catName=k=>(CATS.find(c=>c[0]===k)||[0,'Other'])[1];
 const STAT=['Bid','Scheduled','In progress','Finished','Lost'];
 const XS={waiting:'Waiting for a yes',approved:'Approved, not billed',billed:'Billed',declined:'Declined'};
-const D={jobs:[],people:[],hours:[],costs:[],extras:[]};
-let db=null,dl=null,ready=false,filter=mem.get('jt-filter')||'All',week=0,cur=null,pending=null;
+const D={jobs:[],people:[],machines:[],hours:[],equip:[],costs:[],extras:[],checks:[],permits:[]};
+const PS=['Needed','Applied','Approved','Passed final','Expired'];
+const STARTER=['Call 811 and get utilities marked','Permit approved and on site','Dig and base ready','Forms set, braced and checked for grade','Rebar tied and on chairs','Inspection passed before the pour','Concrete ordered','Pump and extra help booked','Joints cut and surface cured','Forms stripped and site cleaned','Final photos taken','Extras approved and billed'];
+let host=null,db=null,dl=null,ready=false,filter=mem.get('jt-filter')||'All',week=0,cur=null,pending=null;
 
+// On the website, owners and people with money access see prices; others see only the work.
+const money=()=>!host||host.me.money,owner=()=>!host||host.me.admin;
 const byId=(k,id)=>D[k].find(x=>x.id===id);
 const of=(k,id)=>D[k].filter(x=>x.jobId===id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 function sums(j){
   const h=of('hours',j.id),c=of('costs',j.id),x=of('extras',j.id),cat={};
   let labor=0,hours=0,noRate=0;
   for(const e of h){hours+=N(e.hours);if(e.rate==null)noRate+=N(e.hours);else labor+=N(e.hours)*N(e.rate)}
+  const eq=of('equip',j.id);let equip=0,eqHours=0,eqNo=0,billT=0,noCharge=0;
+  for(const e of eq){eqHours+=N(e.hours);if(e.rate==null)eqNo+=N(e.hours);else equip+=N(e.hours)*N(e.rate)}
+  for(const e of[...h,...eq])if(e.bill==null)noCharge+=N(e.hours);else billT+=N(e.hours)*N(e.bill);
   let mat=0,noBill=0;
   for(const e of c){mat+=N(e.amount);cat[e.cat]=(cat[e.cat]||0)+N(e.amount);if(e.billIn===false)noBill++}
   const add=x.filter(e=>e.status==='approved'||e.status==='billed').reduce((s,e)=>s+N(e.amount),0);
-  const total=N(j.price)+add,cost=labor+mat,est=j.est||{};
-  return{h,c,x,cat,labor,hours,noRate,mat,noBill,add,total,cost,left:total-cost,pct:total?(total-cost)/total*100:0,est,estTotal:Object.values(est).reduce((s,v)=>s+N(v),0),due:total-N(j.paid)};
+  const total=N(j.price)+add,cost=labor+equip+mat,est=j.est||{};
+  return{h,c,x,cat,eq,equip,eqHours,eqNo,billT,noCharge,labor,hours,noRate,mat,noBill,add,total,cost,left:total-cost,pct:total?(total-cost)/total*100:0,est,estTotal:Object.values(est).reduce((s,v)=>s+N(v),0),due:total-N(j.paid)};
 }
 const slab=(parts,total)=>{const sum=parts.reduce((a,b)=>a+b,0),m=Math.max(total,sum)||1;return `<div class="slab${sum>total?' over':''}" aria-hidden="true">${parts.filter(p=>p>0).map(p=>`<i style="width:${p/m*100}%"></i>`).join('')}</div>`};
 const btn=(act,txt,id='',cls='')=>`<button type="button" class="${cls}" data-act="${act}" data-id="${esc(id)}">${txt}</button>`;
 
 function todo(){
-  const out=[];
+  const out=[];if(!money())return out;
   for(const j of D.jobs){ if(j.status==='Lost')continue; const s=sums(j),n=esc(j.name);
     for(const e of s.x){if(e.status==='waiting')out.push([j.id,`${n}: extra for ${usd(N(e.amount))} has no yes yet`]);if(e.status==='approved')out.push([j.id,`${n}: approved extra for ${usd(N(e.amount))} is not billed`])}
     if(s.noBill)out.push([j.id,`${n}: ${s.noBill} cost${s.noBill>1?'s are':' is'} a guess until the bill comes`]);
@@ -121,44 +130,70 @@ function todo(){
 function vJobs(){
   const js=D.jobs.filter(j=>filter==='All'||j.status===filter).sort((a,b)=>STAT.map(s=>({'In progress':0,Scheduled:1,Bid:2,Finished:3,Lost:4}[s]))[STAT.indexOf(a.status)]-STAT.map(s=>({'In progress':0,Scheduled:1,Bid:2,Finished:3,Lost:4}[s]))[STAT.indexOf(b.status)]||String(b.start||'').localeCompare(String(a.start||'')));
   const t=todo();
-  return `<div class="row">${btn('log','Log hours','','go')}${btn('cost','Add a cost')}${btn('job','New job')}</div>
+  return `<div class="row">${btn('log','Log hours','','go')}${money()?btn('cost','Add a cost'):''}${owner()?btn('job','New job'):''}</div>
   ${t.length?`<section class="card"><h2>Needs attention</h2><ul class="list">${t.map(([id,x])=>`<li><div>${x}</div>${btn('open','Open',id,'link')}</li>`).join('')}</ul></section>`:''}
   <section><div class="row chips" style="margin-bottom:14px">${['All',...STAT].map(s=>`<button type="button" data-act="filter" data-id="${s}" aria-pressed="${s===filter}">${s}</button>`).join('')}</div>
   ${js.map(j=>{const s=sums(j);return `<button type="button" class="job" data-act="open" data-id="${esc(j.id)}"><span class="row sp"><h2>${esc(j.name)}</h2><span class="tag">${esc(j.status)}</span></span>
-    ${j.status==='Bid'||j.status==='Lost'?`<span class="soft">Bid ${usd(N(j.price))}</span>`:`${slab([s.labor,s.mat],s.total)}<span class="row sp num"><span>${usd(s.cost)} spent of ${usd(s.total)}</span><b class="${s.left<0?'bad':''}">${s.left<0?'Over by '+usd(-s.left):usd(s.left)+' left'}</b></span>`}</button>`}).join('')||`<div class="card"><h2>${D.jobs.length?'No jobs here':'No jobs yet'}</h2><p class="soft">${D.jobs.length?'Pick another group above.':'Add your first job, then log hours and costs against it.'}</p></div>`}</section>`;
+    ${!money()?`<span class="soft">${esc(j.address||'')}</span>`:j.status==='Bid'||j.status==='Lost'?`<span class="soft">Bid ${usd(N(j.price))}</span>`:`${slab([s.labor,s.equip,s.mat],s.total)}<span class="row sp num"><span>${usd(s.cost)} spent of ${usd(s.total)}</span><b class="${s.left<0?'bad':''}">${s.left<0?'Over by '+usd(-s.left):usd(s.left)+' left'}</b></span>`}</button>`}).join('')||`<div class="card"><h2>${D.jobs.length?'No jobs here':'No jobs yet'}</h2><p class="soft">${D.jobs.length?'Pick another group above.':!owner()?'The owner has not added you to a project yet.':'Add your first job, then log hours and costs against it.'}</p></div>`}</section>`;
 }
 function vJob(j){
-  const s=sums(j),keys=['labor',...CATS.map(c=>c[0])].filter(k=>N(s.est[k])||(k==='labor'?s.hours:s.cat[k]));
+  const s=sums(j),keys=['labor','equip',...CATS.map(c=>c[0])].filter(k=>N(s.est[k])||(k==='labor'?s.hours:k==='equip'?s.eqHours:s.cat[k]));
   const info=[j.client,j.phone,j.address].filter(Boolean).map(esc).join(' · ');
+  if(!money())return `<div class="row sp">${btn('back','All jobs','','link')}</div><section class="card"><div class="row sp"><h2 style="font-size:28px">${esc(j.name)}</h2><span class="tag">${esc(j.status)}</span></div>${info?`<p class="soft">${info}</p>`:''}</section><div class="row">${btn('log','Log hours',j.id,'go')}</div>${shared(j)}${host.docs(j.id)}<section class="card"><h2>Man hours</h2>${hoursList(s.h,false)}</section><section class="card"><h2>Equipment hours</h2>${hoursList(s.eq,false,'equipEdit')}</section>`;
   return `<div class="row sp">${btn('back','All jobs','','link')}${btn('job','Edit job',j.id)}</div>
   <section class="card"><div class="row sp"><h2 style="font-size:28px">${esc(j.name)}</h2><span class="tag">${esc(j.status)}</span></div>
    ${info?`<p class="soft">${info}</p>`:''}
    <p class="big num ${s.left<0?'bad':''}" style="margin-top:16px">${usd(s.left)}</p>
    <p>${s.left<0?'over the price':'left after costs'}${s.total?`, ${Math.round(s.pct)}% of the price`:''}</p>
    ${s.noRate?`<p class="soft small">${hrs(s.noRate)} hours have no hourly cost set, so they are not counted here.</p>`:''}
-   ${slab([s.labor,s.mat],s.total)}
-   <div class="figs num"><div>Price<b>${usd(s.total)}</b>${s.add?`<span class="soft small">includes ${usd(s.add)} extras</span>`:''}</div><div>Labor<b>${usd(s.labor)}</b><span class="soft small">${hrs(s.hours)} hours</span></div><div>Other costs<b>${usd(s.mat)}</b></div><div>Still to collect<b>${usd(s.due)}</b></div>${N(j.sqft)?`<div>Cost per sq ft<b>${usd(Math.round(s.cost/N(j.sqft)*100)/100)}</b><span class="soft small">charged ${usd(Math.round(s.total/N(j.sqft)*100)/100)}</span></div>`:''}</div>
+   ${s.eqNo?`<p class="soft small">${hrs(s.eqNo)} equipment hours have no hourly cost set.</p>`:''}
+   ${slab([s.labor,s.equip,s.mat],s.total)}
+   <div class="figs num"><div>Price<b>${usd(s.total)}</b>${s.add?`<span class="soft small">includes ${usd(s.add)} extras</span>`:''}</div><div>Labor<b>${usd(s.labor)}</b><span class="soft small">${hrs(s.hours)} man hours</span></div><div>Equipment<b>${usd(s.equip)}</b><span class="soft small">${hrs(s.eqHours)} machine hours</span></div><div>Other costs<b>${usd(s.mat)}</b></div><div>Still to collect<b>${usd(s.due)}</b></div>${N(j.sqft)?`<div>Cost per sq ft<b>${usd(Math.round(s.cost/N(j.sqft)*100)/100)}</b><span class="soft small">charged ${usd(Math.round(s.total/N(j.sqft)*100)/100)}</span></div>`:''}</div>
   </section>
   <div class="row">${btn('log','Log hours',j.id,'go')}${btn('cost','Add a cost',j.id)}${btn('extra','Add an extra',j.id)}</div>
+  ${shared(j)}
+  ${host?host.docs(j.id):''}
   <section class="card"><h2>Estimate and actual</h2><p class="soft small">${s.estTotal?`Estimated ${usd(s.estTotal)}, spent ${usd(s.cost)}`:'No estimate entered. Add one under Edit job to compare.'}</p>
-   ${keys.map(k=>{const a=k==='labor'?s.labor:(s.cat[k]||0),e=N(s.est[k]);return `<div class="cat num"><div class="row sp"><span>${k==='labor'?'Labor':esc(catName(k))}</span><span><b>${usd(a)}</b>${e?` <span class="${a>e?'bad':'soft'}">of ${usd(e)}${a>e?`, over by ${usd(a-e)}`:''}</span>`:''}</span></div>${e?slab([a],e):''}</div>`}).join('')}</section>
+   ${keys.map(k=>{const a=k==='labor'?s.labor:k==='equip'?s.equip:(s.cat[k]||0),e=N(s.est[k]);return `<div class="cat num"><div class="row sp"><span>${k==='labor'?'Labor':k==='equip'?'Equipment':esc(catName(k))}</span><span><b>${usd(a)}</b>${e?` <span class="${a>e?'bad':'soft'}">of ${usd(e)}${a>e?`, over by ${usd(a-e)}`:''}</span>`:''}</span></div>${e?slab([a],e):''}</div>`}).join('')}</section>
   <section class="card"><h2>Extras</h2><ul class="list">${s.x.map(e=>`<li><div>${esc(e.desc)}<br><span class="small ${e.status==='waiting'||e.status==='approved'?'bad':'soft'}">${XS[e.status]||''}${e.how?', '+esc(e.how):''}${e.okDate?', '+nice(e.okDate):''}</span></div><span class="amt num">${usd(N(e.amount))}</span>${e.status==='waiting'?btn('ask','Text',e.id,'link'):''}${btn('extraEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">None yet. Add one before doing extra work, so it gets approved and billed.</li>'}</ul></section>
-  <section class="card"><h2>Costs</h2><ul class="list">${s.c.map(e=>`<li><div>${esc(e.note||catName(e.cat))}<br><span class="small soft">${[catName(e.cat),e.vendor,nice(e.date)].filter(Boolean).map(esc).join(', ')}</span>${e.billIn===false?'<br><span class="small bad">Guess, bill not in</span>':''}</div><span class="amt num">${usd(N(e.amount))}</span>${btn('costEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">No costs yet.</li>'}</ul></section>
-  <section class="card"><h2>Hours</h2>${hoursList(s.h,false)}</section>
+  <section class="card"><h2>Costs</h2><ul class="list">${s.c.map(e=>`<li><div>${esc(e.note||catName(e.cat))}<br><span class="small soft">${[catName(e.cat),e.vendor,nice(e.date)].filter(Boolean).map(esc).join(', ')}</span>${e.billIn===false?'<br><span class="small bad">Guess, bill not in</span>':''}</div>${doc(e.fileId,'Receipt')}<span class="amt num">${usd(N(e.amount))}</span>${btn('costEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">No costs yet.</li>'}</ul></section>
+  <section class="card"><h2>Man hours</h2>${hoursList(s.h,false)}</section>
+  <section class="card"><h2>Equipment hours</h2>${hoursList(s.eq,false,'equipEdit')}</section>
+  ${bill(s)}
   ${j.notes?`<section class="card"><h2>Notes</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(j.notes)}</p></section>`:''}`;
 }
-const hoursList=(h,showJob)=>`<ul class="list">${h.map(e=>`<li><div>${esc(e.name)}<br><span class="small soft">${[showJob&&(byId('jobs',e.jobId)?.name||'Deleted job'),nice(e.date),e.rate==null?'no hourly cost set':usd(N(e.rate))+' an hour',e.note].filter(Boolean).map(esc).join(', ')}</span></div><span class="amt num">${hrs(N(e.hours))} h</span>${btn('hourEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">No hours logged.</li>'}</ul>`;
+// Project details, permits and checklists: everyone on the project sees these.
+function shared(j){
+  const p=of('permits',j.id),c=D.checks.filter(x=>x.jobId===j.id).sort((a,b)=>N(a.order)-N(b.order)),lists=[...new Set(c.map(x=>x.list||'Checklist'))];
+  return `${j.details?`<section class="card"><h2>Project details</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(j.details)}</p></section>`:''}
+  <section class="card"><div class="row sp"><h2>Permits</h2>${money()?btn('permit','Add a permit',j.id):''}</div><ul class="list">${p.map(e=>`<li><div>${esc(e.kind)}${e.number?' '+esc(e.number):''}<br><span class="small ${e.status==='Needed'||e.status==='Expired'?'bad':'soft'}">${[e.status,e.agency,e.inspect&&'inspection '+nice(e.inspect),e.expires&&'expires '+nice(e.expires)].filter(Boolean).map(esc).join(', ')}</span>${e.note?`<br><span class="small soft">${esc(e.note)}</span>`:''}</div>${doc(e.fileId,'Copy')}${money()?btn('permitEdit','Edit',e.id,'link'):''}</li>`).join('')||'<li class="soft">No permits entered.</li>'}</ul></section>
+  <section class="card"><div class="row sp"><h2>Checklists</h2><div class="row">${btn('check','Add items',j.id)}${c.length?'':btn('starter','Use the starter list',j.id)}</div></div>${lists.map(l=>{const i=c.filter(x=>(x.list||'Checklist')===l);return `<h3 style="margin-top:14px">${esc(l)} <span class="soft small">${i.filter(x=>x.done).length} of ${i.length} done</span></h3><ul class="list">${i.map(x=>`<li><label class="chk" style="flex:1;font-weight:400"><input type="checkbox" data-tick="${esc(x.id)}"${x.done?' checked':''}><span${x.done?' class="soft"':''}>${esc(x.text)}${x.done&&(x.doneBy||x.doneDate)?`<br><span class="small">${[x.doneBy,x.doneDate&&nice(x.doneDate)].filter(Boolean).map(esc).join(', ')}</span>`:''}</span></label>${btn('checkEdit','Edit',x.id,'link')}</li>`).join('')}</ul>`}).join('')||'<p class="soft">Nothing on the list yet.</p>'}</section>`;
+}
+const doc=(id,t)=>host&&id?`<a href="api.php?a=file&id=${encodeURIComponent(id)}" target="_blank" rel="noopener">${t}</a>`:'';
+// Hours at what the customer is charged, plus what materials cost.
+function bill(s){
+  const g={};for(const[k,l]of[['man',s.h],['machine',s.eq]])for(const e of l){const r=g[k+e.name+'|'+e.bill]??={k,name:e.name,bill:e.bill,hours:0};r.hours+=N(e.hours)}
+  const rows=Object.values(g);
+  return `<section class="card"><h2>For the invoice</h2><p class="soft small">Use this for work billed by time and materials. Materials are at cost, with no markup.</p><ul class="list num">${rows.map(r=>`<li><div>${esc(r.name)}<br><span class="small ${r.bill==null?'bad':'soft'}">${hrs(r.hours)} ${r.k} hours${r.bill==null?', no charge rate set':' at '+usd(N(r.bill))}</span></div><span class="amt">${r.bill==null?'':usd(r.hours*N(r.bill))}</span></li>`).join('')}<li><div>Materials and other costs</div><span class="amt">${usd(s.mat)}</span></li><li><div><b>Total</b>${s.noCharge?`<br><span class="small bad">${hrs(s.noCharge)} hours are not in this total</span>`:''}</div><span class="amt">${usd(s.billT+s.mat)}</span></li></ul></section>`;
+}
+const hoursList=(h,showJob,act='hourEdit')=>`<ul class="list">${h.map(e=>`<li><div>${esc(e.name)}<br><span class="small soft">${[showJob&&(byId('jobs',e.jobId)?.name||'Deleted job'),nice(e.date),!money()?'':e.rate==null?'no hourly cost set':usd(N(e.rate))+' an hour',e.note].filter(Boolean).map(esc).join(', ')}</span></div><span class="amt num">${hrs(N(e.hours))} h</span>${btn(act,'Edit',e.id,'link')}</li>`).join('')||'<li class="soft">No hours logged.</li>'}</ul>`;
 const weekDays=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7+week*7);return Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(d.getDate()+i);return iso(x)})};
 function vHours(){
   const w=weekDays(),h=D.hours.filter(e=>w.includes(e.date)).sort((a,b)=>b.date.localeCompare(a.date)),names=[...new Set(h.map(e=>e.name))].sort();
   const sum=f=>h.filter(f).reduce((s,e)=>s+N(e.hours),0);
   return `<div class="row">${btn('log','Log hours','','go')}</div><section class="card"><div class="row sp"><h2>Week of ${day(w[0]).toLocaleDateString('en-US',{month:'long',day:'numeric'})}</h2><div class="row">${btn('wk','Earlier','-1')}${btn('wk','Later','1')}</div></div>
   <div class="scroll" style="margin-top:12px"><table class="num"><thead><tr><th scope="col">Name</th><th scope="col">Total</th>${w.map(d=>`<th scope="col">${day(d).toLocaleDateString('en-US',{weekday:'short'})}<br>${+d.slice(8)}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><th scope="row">${esc(n)}</th><td class="t">${hrs(sum(e=>e.name===n))}</td>${w.map(d=>{const v=sum(e=>e.name===n&&e.date===d);return `<td>${v?hrs(v):''}</td>`}).join('')}</tr>`).join('')||'<tr><th colspan="9" class="soft" style="font-weight:400">No hours logged this week.</th></tr>'}</tbody></table></div></section>
-  ${h.length?`<section class="card"><h2>Entries</h2>${hoursList(h,true)}</section>`:''}`;
+  ${h.length?`<section class="card"><h2>Entries</h2>${hoursList(h,true)}</section>`:''}
+  ${(q=>q.length?`<section class="card"><h2>Equipment this week</h2>${hoursList(q,true,'equipEdit')}</section>`:'')(D.equip.filter(e=>w.includes(e.date)).sort((a,b)=>b.date.localeCompare(a.date)))}`;
 }
+const sorted=k=>[...D[k]].sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompare(b.name));
+const rates=(k,act)=>D[k].length?`<ul class="list">${sorted(k).map(p=>`<li><div>${esc(p.name)}<br><span class="small soft">${p.rate==null?'No cost set':'Costs '+usd(N(p.rate))}, ${p.bill==null?'no charge set':'charged at '+usd(N(p.bill))}${p.active===false?', not on the hours list':''}</span></div>${btn(act,'Edit',p.id,'link')}</li>`).join('')}</ul>`:'';
 function vPeople(){
-  return `<div class="row">${btn('person','Add a person','','go')}</div><section class="card"><h2>People</h2><p class="soft small">The hourly cost is what an hour costs you, not what you charge.</p><ul class="list">${[...D.people].sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompare(b.name)).map(p=>`<li><div>${esc(p.name)}<br><span class="small soft">${p.rate==null?'No hourly cost set':usd(N(p.rate))+' an hour'}${p.active===false?', not on the hours list':''}</span></div>${btn('person','Edit',p.id,'link')}</li>`).join('')||'<li class="soft">Add yourself first.</li>'}</ul></section>
-  ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','costs','extras'].map(k=>btn('csv',k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
+  if(!owner())return `<section class="card"><h2>${esc(host.me.name)}</h2><p class="soft">${esc(host.me.email)}</p></section>`;
+  return `<div class="row">${btn('person','Add a person','','go')}</div><section class="card"><h2>People</h2><p class="soft small">Cost is what an hour costs you. Charge is what the customer pays.</p>${rates('people','person')||'<p class="soft">Add yourself first.</p>'}</section>
+  <section class="card"><div class="row sp"><h2>Equipment</h2>${btn('machine','Add a machine')}</div>${rates('machines','machine')||'<p class="soft">Add the machines you want to track hours on.</p>'}</section>
+  ${host?host.admin():''}
+  ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','equip','costs','extras','permits'].map(k=>btn('csv',k==='equip'?'Equipment':k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
 }
 function draw(){
   if(!ready)return;
@@ -187,40 +222,55 @@ const newId=k=>db.collection(k).doc().id;
 const put=(k,id,data,exists)=>db.doc(k+'/'+id)[exists?'update':'set'](data);
 
 const FORMS={
- job(id){const j=byId('jobs',id)||{status:'In progress',est:{}},e=j.est||{};return{title:id?'Edit job':'New job',del:id&&'jobs',fields:[
+ job(id){const j=byId('jobs',id)||{status:'In progress',est:{}},e=j.est||{};return{title:id?'Edit job':'New job',del:id&&owner()&&'jobs',fields:[
   F('name','Job name','text',j.name),F('client','Customer','text',j.client,{half:1}),F('phone','Phone','tel',j.phone,{half:1}),F('address','Address','text',j.address),
   F('status','Status','select',j.status,{opts:STAT.map(s=>[s,s]),half:1}),F('price','Price','num',j.price,{half:1}),F('start','Start','date',j.start,{half:1}),F('end','Finish','date',j.end,{half:1}),
   F('paid','Collected so far','num',j.paid,{half:1}),F('sqft','Square feet','num',j.sqft,{half:1}),
   F('h','','html','<h3>Estimated costs</h3><p class="soft small">What you expect to spend. Leave blank what you do not need.</p>'),
-  F('e-labor','Labor','num',e.labor,{half:1}),...CATS.map(([k,n])=>F('e-'+k,n,'num',e[k],{half:1})),F('notes','Notes','area',j.notes,{help:'Permits, gate codes, why a bid was lost'})],
-  async save(v,s){const est={};for(const k of['labor',...CATS.map(c=>c[0])])est[k]=numv(v['e-'+k],'the estimate for '+(k==='labor'?'labor':catName(k)));
-   await put('jobs',id||(s.id??=newId('jobs')),{name:need(v.name,'a job name'),client:v.client.trim(),phone:v.phone.trim(),address:v.address.trim(),status:v.status,start:v.start,end:v.end,price:numv(v.price,'the price')??0,paid:numv(v.paid,'the amount collected')??0,sqft:numv(v.sqft,'square feet'),est,notes:v.notes.trim()},!!id);
+  F('e-labor','Labor','num',e.labor,{half:1}),F('e-equip','Equipment','num',e.equip,{half:1}),...CATS.map(([k,n])=>F('e-'+k,n,'num',e[k],{half:1})),F('details','Project details','area',j.details,{help:'Scope, sizes, gate codes. Everyone on the project sees this.'}),F('notes','Private notes','area',j.notes,{help:'Only people who can see money see this.'})],
+  async save(v,s){const est={};for(const k of['labor','equip',...CATS.map(c=>c[0])])est[k]=numv(v['e-'+k],'the estimate for '+(k==='labor'?'labor':k==='equip'?'equipment':catName(k)));
+   await put('jobs',id||(s.id??=newId('jobs')),{name:need(v.name,'a job name'),client:v.client.trim(),phone:v.phone.trim(),address:v.address.trim(),status:v.status,start:v.start,end:v.end,price:numv(v.price,'the price')??0,paid:numv(v.paid,'the amount collected')??0,sqft:numv(v.sqft,'square feet'),est,details:v.details.trim(),notes:v.notes.trim()},!!id);
    if(!id)location.hash='job-'+s.id}}},
- log(jid){const ppl=D.people.filter(p=>p.active!==false).sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompare(b.name)),last=mem.get('jt-job');return{title:'Log hours',fields:[
+ log(jid){const ppl=sorted('people').filter(p=>p.active!==false),mch=sorted('machines').filter(p=>p.active!==false),last=mem.get('jt-job');return{title:'Log hours',fields:[
   F('jobId','Job','select',jid||(byId('jobs',last)?last:''),{opts:[['','Pick a job'],...jobOpts()]}),F('date','Day','date',iso(new Date())),
-  F('w','','html',ppl.map(p=>`<div class="who"><label for="f-p-${esc(p.id)}">${esc(p.name)}<small data-had="${esc(p.id)}"></small></label><input id="f-p-${esc(p.id)}" name="p-${esc(p.id)}" type="text" inputmode="decimal" placeholder="Hours" autocomplete="off"><button type="button" data-act="full" data-id="${esc(p.id)}">8</button></div>`).join('')||'<p>Add people first, on the People page.</p>'),F('note','What got done','text','')],
+  F('w','','html',ppl.map(p=>`<div class="who"><label for="f-p-${esc(p.id)}">${esc(p.name)}<small data-had="${esc(p.id)}"></small></label><input id="f-p-${esc(p.id)}" name="p-${esc(p.id)}" type="text" inputmode="decimal" placeholder="Hours" autocomplete="off"><button type="button" data-act="full" data-id="${esc(p.id)}">8</button></div>`).join('')||'<p>Add people first, on the People page.</p>'),...(mch.length?[F('m','','html','<h3>Equipment</h3>'+mch.map(p=>`<div class="who"><label for="f-p-${esc(p.id)}">${esc(p.name)}</label><input id="f-p-${esc(p.id)}" name="p-${esc(p.id)}" type="text" inputmode="decimal" placeholder="Hours" autocomplete="off"><button type="button" data-act="full" data-id="${esc(p.id)}">8</button></div>`).join(''))]:[]),F('note','What got done','text','')],
   async save(v,s){const jobId=need(v.jobId,'a job'),date=need(v.date,'the day');s.ids??={};
-   const rows=ppl.map(p=>[p,numv(v['p-'+p.id],p.name+"'s hours")]).filter(r=>r[1]);if(!rows.length)throw new Bad('Enter hours for at least one person.');
+   const rows=[...ppl,...mch].map(p=>[p,numv(v['p-'+p.id],p.name+"'s hours")]).filter(r=>r[1]);if(!rows.length)throw new Bad('Enter hours for at least one person or machine.');
    for(const[p,h]of rows)if(h<0||h>24)throw new Bad(`Check ${p.name}'s hours.`);
-   for(const[p,h]of rows)await put('hours',s.ids[p.id]??=newId('hours'),{jobId,date,personId:p.id,name:p.name,rate:p.rate??null,hours:h,note:v.note.trim()});
+   for(const[p,h]of rows){const k=mch.includes(p)?'equip':'hours';await put(k,s.ids[p.id]??=newId(k),{jobId,date,personId:p.id,name:p.name,rate:p.rate??null,bill:p.bill??null,hours:h,note:v.note.trim()})}
    mem.set('jt-job',jobId)}}},
- hourEdit(id){const e=byId('hours',id);return e&&{title:`${esc(e.name)}'s hours`,del:'hours',fields:[F('jobId','Job','select',e.jobId,{opts:jobOpts()}),F('date','Day','date',e.date,{half:1}),F('hours','Hours','num',e.hours,{half:1}),F('rate','Cost per hour','num',e.rate),F('note','What got done','text',e.note)],
-  save:v=>{const h=numv(v.hours,'the hours',1);if(h<=0)throw new Bad('Hours need to be more than zero.');return put('hours',id,{jobId:need(v.jobId,'a job'),date:v.date,hours:h,rate:numv(v.rate,'the cost per hour'),note:v.note.trim()},1)}}},
+ equipEdit:id=>FORMS.hourEdit(id,'equip'),
+ hourEdit(id,k='hours'){const e=byId(k,id);return e&&{title:`${esc(e.name)}: hours`,del:k,fields:[F('jobId','Job','select',e.jobId,{opts:jobOpts()}),F('date','Day','date',e.date,{half:1}),F('hours','Hours','num',e.hours,{half:1}),...(money()?[F('rate','Cost per hour','num',e.rate,{half:1}),F('bill','Charge per hour','num',e.bill,{half:1})]:[]),F('note','What got done','text',e.note)],
+  save:v=>{const h=numv(v.hours,'the hours',1);if(h<=0)throw new Bad('Hours need to be more than zero.');return put(k,id,{jobId:need(v.jobId,'a job'),date:v.date,hours:h,...(money()?{rate:numv(v.rate,'the cost per hour'),bill:numv(v.bill,'the charge per hour')}:{}),note:v.note.trim()},1)}}},
  cost(jid,eid){const e=byId('costs',eid)||{jobId:jid||mem.get('jt-job')||'',cat:'5381',date:iso(new Date()),billIn:true};return{title:eid?'Edit cost':'Add a cost',del:eid&&'costs',id:eid,fields:[
-  F('jobId','Job','select',e.jobId,{opts:[['','Pick a job'],...jobOpts()]}),F('amount','Amount','num',e.amount,{half:1}),F('date','Date','date',e.date,{half:1}),F('cat','Kind of cost','select',e.cat,{opts:CATS}),F('vendor','Paid to','text',e.vendor,{half:1}),F('note','What it was','text',e.note,{half:1}),F('billIn','I have the bill. Untick if this is a guess.','check',e.billIn!==false)],
-  save:(v,s)=>put('costs',eid||(s.id??=newId('costs')),{jobId:need(v.jobId,'a job'),amount:numv(v.amount,'the amount',1),date:v.date,cat:v.cat,vendor:v.vendor.trim(),note:v.note.trim(),billIn:v.billIn},!!eid)}},
+  F('jobId','Job','select',e.jobId,{opts:[['','Pick a job'],...jobOpts()]}),F('amount','Amount','num',e.amount,{half:1}),F('date','Date','date',e.date,{half:1}),F('cat','Kind of cost','select',e.cat,{opts:CATS}),F('vendor','Paid to','text',e.vendor,{half:1}),F('note','What it was','text',e.note,{half:1}),...pick('Photo or copy of the receipt',e.fileId),F('billIn','I have the bill. Untick if this is a guess.','check',e.billIn!==false)],
+  async save(v,s){const jobId=need(v.jobId,'a job'),amount=numv(v.amount,'the amount',1),file=await take(jobId,'receipts',s);return put('costs',eid||(s.id??=newId('costs')),{jobId,amount,...file,date:v.date,cat:v.cat,vendor:v.vendor.trim(),note:v.note.trim(),billIn:v.billIn},!!eid)}}},
  costEdit(id){return byId('costs',id)&&FORMS.cost('',id)},
  extra(jid,eid){const e=byId('extras',eid)||{jobId:jid,status:'waiting',date:iso(new Date())};return{title:eid?'Edit extra':'Add an extra',del:eid&&'extras',id:eid,fields:[
   F('desc','Extra work','area',e.desc),F('amount','Price to the customer','num',e.amount,{half:1}),F('date','Date asked','date',e.date,{half:1}),F('status','Status','select',e.status,{opts:Object.entries(XS)}),F('how','Approved by, and how','text',e.how,{help:'For example: the owner, by text',half:1}),F('okDate','Date approved','date',e.okDate,{half:1})],
   save:(v,s)=>{if(v.status==='approved'&&!v.how.trim())throw new Bad('Enter who approved it and how.');return put('extras',eid||(s.id??=newId('extras')),{jobId:e.jobId,desc:need(v.desc,'the extra work'),amount:numv(v.amount,'the price',1),date:v.date,status:v.status,how:v.how.trim(),okDate:v.okDate},!!eid)}}},
  extraEdit(id){return byId('extras',id)&&FORMS.extra('',id)},
  ask(id){const e=byId('extras',id),j=e&&byId('jobs',e.jobId);return e&&{title:'Text for the customer',copy:1,fields:[F('msg','Paste this into a text message','area',`Hi${j?.client?' '+j.client.split(' ')[0]:''}, this is Jensen Custom Construction about ${j?.name||'your job'}. Extra work: ${String(e.desc).replace(/[.\s]+$/,'')}. Price: ${usd(N(e.amount))}, added to the job total. Please reply YES to approve it before we start on it. Thank you.`)]}},
- person(id){const p=byId('people',id)||{active:true},open=id?D.hours.filter(h=>h.personId===id&&h.rate==null):[];return{title:id?'Edit person':'Add a person',fields:[F('name','Name','text',p.name),F('rate','Cost per hour','num',p.rate,{help:'What an hour costs you, with taxes if you know them. Leave blank to count hours only.'}),
-  ...(open.length?[F('back',`Also use this cost on ${open.length} logged ${open.length>1?'entries':'entry'} with none`,'check',true)]:[]),F('active','Show on the hours list','check',p.active!==false)],
-  async save(v,s){const rate=numv(v.rate,'the cost per hour');await put('people',id||(s.id??=newId('people')),{name:need(v.name,'a name'),rate,active:v.active,order:p.order??D.people.length+1},!!id);
-   if(rate!=null&&v.back)for(const h of open)await put('hours',h.id,{rate},1)}}},
+ permit(jid,eid){const e=byId('permits',eid)||{jobId:jid,status:'Needed'};return{title:eid?'Edit permit':'Add a permit',del:eid&&'permits',id:eid,fields:[
+  F('kind','Kind of permit','text',e.kind,{help:'For example: building, electrical, right of way'}),F('number','Permit number','text',e.number,{half:1}),F('status','Status','select',e.status,{opts:PS.map(s=>[s,s]),half:1}),F('agency','City, county or agency','text',e.agency),F('applied','Date applied','date',e.applied,{half:1}),F('expires','Expires','date',e.expires,{half:1}),F('inspect','Next inspection','date',e.inspect),...pick('Photo or copy of the permit',e.fileId),F('note','Notes','area',e.note)],
+  async save(v,s){const kind=need(v.kind,'the kind of permit'),file=await take(e.jobId,'plans',s);return put('permits',eid||(s.id??=newId('permits')),{jobId:e.jobId,kind,number:v.number.trim(),agency:v.agency.trim(),status:v.status,applied:v.applied,expires:v.expires,inspect:v.inspect,note:v.note.trim(),...file},!!eid)}}},
+ permitEdit(id){return byId('permits',id)&&FORMS.permit('',id)},
+ check(jid){const lists=[...new Set(D.checks.filter(c=>c.jobId===jid).map(c=>c.list))];return{title:'Add checklist items',fields:[F('list','Checklist name','text',lists[0]||'Checklist'),F('items','Items, one on each line','area','')],
+  async save(v,s){const t=v.items.split('\n').map(x=>x.trim()).filter(Boolean);if(!t.length)throw new Bad('Enter at least one item.');await addChecks(jid,need(v.list,'a name for the list'),t,s)}}},
+ starter(jid){return{title:'Starter checklist',fields:[F('list','Checklist name','text','Concrete job'),F('items','Change these to fit the job','area',STARTER.join('\n'))],save:FORMS.check(jid).save}},
+ checkEdit(id){const e=byId('checks',id);return e&&{title:'Edit item',del:'checks',fields:[F('text','Item','text',e.text)],save:v=>put('checks',id,{text:need(v.text,'the item')},1)}},
+ machine:id=>FORMS.person(id,'machines'),
+ person(id,k='people'){const p=byId(k,id)||{active:true},hk=k==='people'?'hours':'equip',open=id?D[hk].filter(h=>h.personId===id&&(h.rate==null||h.bill==null)):[];return{title:k==='people'?(id?'Edit person':'Add a person'):(id?'Edit machine':'Add a machine'),fields:[F('name','Name','text',p.name),F('rate','Cost per hour','num',p.rate,{help:k==='people'?'What an hour costs you, with taxes if you know them. Leave blank to count hours only.':'Fuel, upkeep and payments for an hour of use. Leave blank to count hours only.'}),F('bill','Charge per hour','num',p.bill,{help:'What the customer pays for an hour.'}),
+  ...(open.length?[F('back',`Fill these rates in on ${open.length} logged ${open.length>1?'entries':'entry'} missing one`,'check',true)]:[]),F('active','Show on the hours list','check',p.active!==false)],
+  async save(v,s){const rate=numv(v.rate,'the cost per hour'),bill=numv(v.bill,'the charge per hour');await put(k,id||(s.id??=newId(k)),{name:need(v.name,'a name'),rate,bill,active:v.active,order:p.order??D[k].length+1},!!id);
+   if(v.back)for(const h of open)await put(hk,h.id,{rate:h.rate??rate,bill:h.bill??bill},1)}}},
 };
-const vals=()=>Object.fromEntries([...$('#form').elements].filter(e=>e.name).map(e=>[e.name,e.type==='checkbox'?e.checked:e.value]));
+// Receipt and permit copies go to Dropbox first, then the entry points to them.
+const pick=(label,has)=>host?.dropbox()?[F('up','','html',`<label>${label}${has?'<small>There is one already. Picking another replaces it on this entry.</small>':''}<input type="file" id="f-file" accept="image/*,application/pdf"></label>`)]:[];
+async function take(job,type,s){const f=$('#f-file')?.files[0];if(!f)return{};if(s.up?.f!==f)s.up={f,id:await host.attach(job,type,f,t=>$('#ferr').textContent='Uploading '+t)};$('#ferr').textContent='';return{fileId:s.up.id}}
+async function addChecks(jobId,list,items,s){s.ids??=[];const top=Math.max(0,...D.checks.map(c=>N(c.order)));for(const[i,text]of items.entries())await put('checks',s.ids[i]??=newId('checks'),{jobId,list,text,done:false,doneDate:'',order:top+i+1})}
+document.addEventListener('change',async ev=>{const id=ev.target.dataset?.tick;if(!id)return;const on=ev.target.checked;try{await put('checks',id,{done:on,doneDate:on?iso(new Date()):''},1)}catch(e){ev.target.checked=!on;toast(why(e))}});
+const vals=()=>Object.fromEntries([...$('#form').elements].filter(e=>e.name&&e.type!=='file').map(e=>[e.name,e.type==='checkbox'?e.checked:e.value]));
 function open(kind,id,keep){
   const spec=FORMS[kind](id);if(!spec)return;
   cur={kind,id,spec,s:keep?.s||{}};
@@ -235,13 +285,13 @@ function had(){
   document.querySelectorAll('[data-had]').forEach(el=>{const n=D.hours.filter(h=>h.personId===el.dataset.had&&h.jobId===v.jobId&&h.date===v.date&&!Object.values(cur.s.ids||{}).includes(h.id)).reduce((s,h)=>s+N(h.hours),0);el.textContent=n?`Already has ${hrs(n)} h on this job that day`:''});
 }
 const slow=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'slow'}),15000))]);
-const why=e=>e instanceof Bad?e.message:e?.code==='slow'||e?.code==='unavailable'?'Not saved yet. Check your signal, then press Save again.':e?.code==='invalid_argument'?'Not saved. Your account may only be able to view this. Ask the owner to make you an Editor.':e?.code==='quota_exceeded'?'Not saved. Storage is full.':'Not saved. Reopen the page and try again.';
+const why=e=>e instanceof Bad||e?.code==='refused'?e.message:e?.code==='slow'||e?.code==='unavailable'?'Not saved yet. Check your signal, then press Save again.':e?.code==='invalid_argument'?'Not saved. Your account may only be able to view this. Ask the owner to make you an Editor.':e?.code==='quota_exceeded'?'Not saved. Storage is full.':'Not saved. Reopen the page and try again.';
 let tt;
 function toast(msg,undo){const t=$('#toast');clearTimeout(tt);t.textContent=msg;if(undo){const b=document.createElement('button');b.className='link';b.textContent='Undo';b.onclick=async()=>{t.hidden=true;try{await undo()}catch{toast('Could not undo. Check your signal.')}};t.append(b)}t.hidden=false;tt=setTimeout(()=>t.hidden=true,undo?9000:3000)}
 const strip=({id,...d})=>JSON.parse(JSON.stringify(d));
 async function remove(b){
   const k=cur.spec.del,id=cur.spec.id||cur.id,docs=[];
-  if(k==='jobs'){for(const c of['hours','costs','extras'])for(const e of of(c,id))docs.push([c,e.id,strip(e)]);
+  if(k==='jobs'){for(const c of['hours','equip','costs','extras','checks','permits'])for(const e of of(c,id))docs.push([c,e.id,strip(e)]);
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent=docs.length?`Delete job and ${docs.length} entries?`:'Delete this job?';return}}
   docs.push([k,id,strip(byId(k,id))]);b.disabled=true;
   try{for(const[c,i]of docs)await slow(db.doc(c+'/'+i).delete());close();if(k==='jobs')location.hash='jobs';toast('Deleted',async()=>{for(const[c,i,d]of docs)await db.doc(c+'/'+i).set(d)})}
@@ -251,14 +301,14 @@ $('#form').addEventListener('submit',async ev=>{
   ev.preventDefault();const me=cur,b=$('#fsave');if(!me||b.disabled)return;
   if(me.spec.copy){const m=$('#f-msg');try{await navigator.clipboard.writeText(m.value);toast('Copied');close()}catch{m.focus();m.select();$('#ferr').textContent='Could not copy by itself. The text is selected, so copy it by hand.'}return}
   b.disabled=true;$('#ferr').textContent='';
-  try{await slow((async()=>me.spec.save(vals(),me.s))());if(cur===me)close();toast('Saved')}catch(e){b.disabled=false;$('#ferr').textContent=why(e)}
+  try{await ($('#f-file')?.files.length?me.spec.save(vals(),me.s):slow((async()=>me.spec.save(vals(),me.s))()));if(cur===me)close();toast('Saved')}catch(e){b.disabled=false;$('#ferr').textContent=why(e)}
 });
 $('#form').addEventListener('input',had);
 $('#dlg').addEventListener('cancel',()=>{cur=null});
 async function csv(k){
-  const cols={jobs:['name','client','phone','address','status','start','end','price','extras','paid','sqft','labor','costs','left','notes'],hours:['date','job','name','hours','rate','note'],costs:['date','job','kind','vendor','note','amount','billIn'],extras:['date','job','desc','amount','status','how','okDate']}[k];
+  const cols={jobs:['name','client','phone','address','status','start','end','price','extras','paid','sqft','labor','equipment','costs','left','details','notes'],hours:['date','job','name','hours','rate','bill','note'],equip:['date','job','name','hours','rate','bill','note'],permits:['job','kind','number','agency','status','applied','expires','inspect','note'],costs:['date','job','kind','vendor','note','amount','billIn'],extras:['date','job','desc','amount','status','how','okDate']}[k];
   const cell=v=>{let s=String(v??'');if(typeof v!=='number'&&/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):null,x={...e,job:byId('jobs',e.jobId)?.name,kind:catName(e.cat),...(s?{extras:s.add,labor:s.labor,costs:s.mat,left:s.left}:{})};return cols.map(c=>cell(x[c])).join(',')});
+  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):null,x={...e,job:byId('jobs',e.jobId)?.name,kind:catName(e.cat),...(s?{extras:s.add,labor:s.labor,equipment:s.equip,costs:s.mat,left:s.left}:{})};return cols.map(c=>cell(x[c])).join(',')});
   try{await dl.save({filename:`jensen-${k}-${iso(new Date())}.csv`,data:'\ufeff'+[cols.join(','),...rows].join('\r\n')})}catch{toast('Download did not finish')}
 }
 document.addEventListener('click',ev=>{
@@ -268,7 +318,7 @@ document.addEventListener('click',ev=>{
   else if(act==='wk'){week+=+id;draw()}
   else if(act==='full'){$('#f-p-'+CSS.escape(id)).value='8'}
   else if(act==='close')close();else if(act==='del')remove(b);else if(act==='csv')csv(id);
-  else if(FORMS[act])open(act,id);
+  else if(host?.acts[act])host.acts[act](id,b);else if(FORMS[act])open(act,id);
 });
 addEventListener('hashchange',()=>{draw();scrollTo(0,0)});
 
@@ -277,13 +327,19 @@ async function start(d){
   pending=d?.kind?d:null;if(d?.week)week=d.week;
   window.claude?.hot?.snapshot?.(()=>cur?{kind:cur.kind,id:cur.id,s:cur.s,v:vals(),week}:{week});
   const stop=setTimeout(()=>{$('#note').textContent=ready?'This may be out of date. Check your signal.':'Cannot reach your saved jobs yet. Still trying.'},10000);
-  try{db=await window.claude?.use('db')}catch{}
-  if(!db){clearTimeout(stop);$('#note').textContent='';$('#view').innerHTML=!window.claude?'<div class="card"><h2>Not ready at this address yet</h2><p>Sign-in and saved jobs are still being built here. For now, open the job tracker from Claude.</p></div>':'<div class="card"><h2>Sign in to see your jobs</h2><p>Open this page while signed in to Claude, with an account it is shared with.</p></div>';return}
-  window.claude.use('downloads').then(x=>{dl=x;draw()}).catch(()=>{});
+  if(window.claude)try{db=await window.claude.use('db')}catch{}
+  else try{
+    const m=await import('./hosted.js');
+    host=await m.connect({$,esc,draw,toast,open,FORMS,F,D,Bad,note:t=>$('#note').textContent=t,job:()=>location.hash.startsWith('#job-')?location.hash.slice(5):''});
+    if(!host){clearTimeout(stop);return}
+    db=host.db;dl=host.dl;
+  }catch(e){if(e?.message&&e.code){clearTimeout(stop);$('#view').innerHTML=`<div class="card"><h2>Cannot open the job tracker</h2><p>${esc(e.message)}</p></div>`;return}}
+  if(!db){clearTimeout(stop);$('#note').textContent='';$('#view').innerHTML=!window.claude?'<div class="card"><h2>The job tracker did not load</h2><p>Check your signal, then open this page again.</p></div>':'<div class="card"><h2>Sign in to see your jobs</h2><p>Open this page while signed in to Claude, with an account it is shared with.</p></div>';return}
+  window.claude?.use('downloads').then(x=>{dl=x;draw()}).catch(()=>{});
   const got=new Set(),live=new Set();
   for(const k of Object.keys(D))db.collection(k).onSnapshot(s=>{
     D[k]=s.docs.map(x=>({...x.data(),id:x.id}));got.add(k);if(!s.metadata.fromCache)live.add(k);
-    if(got.size===5)ready=true;if(live.size===5){clearTimeout(stop);$('#note').textContent=''}
+    const all=Object.keys(D).length;if(got.size===all)ready=true;if(live.size===all){clearTimeout(stop);$('#note').textContent=''}
     draw();had();if(ready&&pending){const p=pending;pending=null;open(p.kind,p.id,p)}
   },()=>{clearTimeout(stop);$('#note').textContent='Lost the connection to your saved jobs. Close this page and open it again.'});
 }

@@ -1,0 +1,139 @@
+// Used only on the website, not inside Claude: sign-in, saved data, sign-ins page and documents.
+const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits'];
+export const TYPES = [['photos', 'Project photos'], ['plans', 'Plans and permits'], ['bid', 'Bid'], ['contract', 'Contract'], ['changes', 'Change orders'], ['invoices', 'Invoices'], ['receipts', 'Receipts'], ['other', 'Other files in the folder']];
+const OPEN = ['photos', 'plans'];
+
+async function call(a, body = {}) {
+  let r;
+  try { r = await fetch('api.php?a=' + a, { method: 'POST', headers: { 'X-Job-Tracker': '1', 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }, body: body instanceof Blob ? body : JSON.stringify(body) }); }
+  catch { throw { code: 'unavailable', message: 'No connection. Check your signal and try again.' }; }
+  let j; try { j = await r.json(); } catch { throw { code: 'unavailable', message: 'The website did not answer. Try again.' }; }
+  if (r.ok) return j;
+  if (r.status === 401 && a !== 'state') location.reload();
+  throw { code: 'refused', message: j.error || 'That did not work.' };
+}
+
+export async function connect(app) {
+  const { $, esc, draw, toast } = app;
+  const st = await call('state');
+  const form = (title, text, fields, button, submit) => new Promise(done => {
+    $('nav').hidden = true;
+    $('#view').innerHTML = `<form class="card" id="auth" style="max-width:460px;width:100%;margin:auto;display:grid;gap:14px"><h2>${title}</h2>${text ? `<p class="soft">${text}</p>` : ''}${fields.map(([id, label, type, auto]) => `<label>${label}<input id="a-${id}" name="${id}" type="${type}" autocomplete="${auto}" required></label>`).join('')}<p class="bad" id="aerr" role="alert"></p><button class="go">${button}</button></form>`;
+    $('#auth').onsubmit = async e => {
+      e.preventDefault(); const b = $('#auth button'); b.disabled = true; $('#aerr').textContent = '';
+      try { await submit(Object.fromEntries(new FormData($('#auth')))); done(); } catch (x) { $('#aerr').textContent = x.message; b.disabled = false; }
+    };
+  });
+  const same = v => { if (v.password !== v.again) throw { message: 'The two passwords are different.' }; };
+  const secret = location.hash.match(/^#(setup|invite)-([a-f0-9]+)$/);
+  const pw = [['password', 'New password, 10 or more characters', 'password', 'new-password'], ['again', 'Password again', 'password', 'new-password']];
+  if (secret?.[1] === 'invite') {
+    await form('Choose your password', 'You will use it with your email to sign in.', pw, 'Save and sign in', async v => { same(v); await call('accept', { token: secret[2], password: v.password }); });
+    location.replace('./'); return new Promise(() => {});
+  }
+  if (!st.user) {
+    if (st.setup && secret) { await form('Set up the job tracker', 'This makes you the owner. You can add other people next.', [['name', 'Your name', 'text', 'name'], ['email', 'Email', 'email', 'username'], ...pw], 'Create my sign-in', async v => { same(v); await call('setup', { ...v, code: secret[2] }); }); }
+    else if (st.setup) { $('nav').hidden = true; $('#view').innerHTML = '<div class="card"><h2>Almost ready</h2><p>The owner needs to open the setup link first.</p></div>'; return null; }
+    else await form('Sign in', '', [['email', 'Email', 'email', 'username'], ['password', 'Password', 'password', 'current-password']], 'Sign in', v => call('login', v));
+    location.replace('./' + (secret ? '' : location.hash)); location.reload(); return new Promise(() => {});
+  }
+
+  const back = location.origin + location.pathname, qs = new URLSearchParams(location.search);
+  if (qs.get('state')) {                          // returning from Dropbox
+    history.replaceState(null, '', location.pathname + '#people');
+    if (qs.get('code')) try { await call('dropbox_finish', { code: qs.get('code'), state: qs.get('state') }); st.dropbox = true; toast('Dropbox is connected'); } catch (x) { toast(x.message); }
+    else toast('Dropbox was not connected');
+  }
+  $('nav').hidden = false;
+  const out = document.createElement('button'); out.type = 'button'; out.className = 'link'; out.textContent = 'Sign out'; out.style.marginLeft = 'auto';
+  out.onclick = async () => { try { await call('logout'); } finally { location.replace('./'); location.reload(); } };
+  $('nav').append(out);
+
+  const me = st.user, subs = {}, snaps = {}; let rev = null, busy = null, late = 0;
+  const snap = k => ({ docs: (snaps[k] || []).map(d => ({ id: d.id, exists: true, data: () => d.data })), metadata: { fromCache: false } });
+  async function pull() {
+    const j = await call('pull', { since: rev }); late = 0; app.note('');
+    if (!j.docs) return;
+    rev = j.rev; const was = JSON.stringify([me.admin, me.money]); Object.assign(me, j.user); if (JSON.stringify([me.admin, me.money]) !== was) location.reload();
+    for (const k of COLLS) { snaps[k] = j.docs[k]; }
+    for (const k of COLLS) (subs[k] || []).forEach(f => f(snap(k)));
+  }
+  const refresh = () => busy ||= pull().catch(() => { if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
+  const write = async (op, p, data) => { const [coll, id] = p.split('/'); await call('write', { op, coll, id, data }); if (busy) await busy; await refresh(); };
+  const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const doc = p => ({ id: p.split('/')[1], set: d => write('set', p, d), update: d => write('update', p, d), delete: () => write('delete', p) });
+  const db = { doc, collection: k => ({ doc: () => doc(k + '/' + uid()), onSnapshot: f => { (subs[k] ||= []).push(f); if (snaps[k]) f(snap(k)); else refresh(); } }) };
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); const j = app.job(); if (j) load(j); } });
+
+  // ---------- documents
+  const F = {}; let up = '';
+  const size = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+  async function load(job) {
+    const f = F[job] ||= {}; if (f.busy || !st.dropbox) return; f.busy = true;
+    try { const l = await call('files', { job }), s = JSON.stringify(l); if (f.s !== s || f.err) { Object.assign(f, { s, list: l, err: '' }); if (app.job() === job) draw(); } }
+    catch (x) { const e = x.message; if (f.err !== e) { f.err = e; if (app.job() === job) draw(); } }
+    finally { f.busy = false; }
+  }
+  setInterval(() => { const j = app.job(); if (j && !document.hidden && !up) load(j); }, 30000);
+  const types = () => TYPES.filter(t => me.money || OPEN.includes(t[0]));
+  function docs(job) {
+    if (!st.dropbox) return `<section class="card"><h2>Documents</h2><p class="soft">${me.admin ? 'Connect Dropbox on the People page to store photos, plans and invoices here.' : 'Documents are not turned on yet.'}</p></section>`;
+    const f = F[job] || {}; if (!f.list && !f.busy && !f.err) setTimeout(() => load(job));
+    const g = types().map(([k, n]) => [k, n, (f.list || []).filter(x => x.type === k)]).filter(x => x[2].length);
+    return `<section class="card"><div class="row sp"><h2>Documents</h2><button type="button" class="go" data-act="upload" data-id="${esc(job)}">Add documents</button></div><p class="small soft">Kept in this project's Dropbox folder. Anything added there shows here too.</p>
+      <p role="status" id="upmsg">${esc(up)}</p>${f.err ? `<p class="bad">${esc(f.err)}</p>` : ''}${!f.list && !f.err ? '<p class="soft">Loading documents…</p>' : ''}${f.list && !g.length ? '<p class="soft">No documents yet.</p>' : ''}
+      ${g.map(([k, n, l]) => `<h3 style="margin-top:16px">${n}</h3>${k === 'photos' ? `<div class="pics">${l.map(x => `<a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></a>`).join('')}</div>` : ''}<ul class="list">${l.map(x => `<li><div><a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a><br><span class="small soft">${size(x.size)}, ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>${me.money ? `<button type="button" class="link bad" data-act="fileDel" data-id="${esc(x.id)}">Delete</button>` : ''}</li>`).join('')}</ul>`).join('')}</section>`;
+  }
+  async function one(job, type, f, say) {
+    const s = await call('upload_start', { job, type, name: f.name, size: f.size }); let pos = 0, tries = 0;
+    while (pos < f.size) {
+      say(Math.round(pos / f.size * 100) + '%');
+      try { pos = (await call(`upload_chunk&id=${s.id}&pos=${pos}`, f.slice(pos, pos + s.chunk))).pos; tries = 0; }
+      catch (x) { if (x.code !== 'unavailable' || ++tries > 5) throw x; say('waiting for signal'); await new Promise(r => setTimeout(r, 3000 * tries)); }
+    }
+    return (await call('upload_finish', { id: s.id })).id;
+  }
+  async function send(job, type, list) {
+    const say = t => { up = t; const e = $('#upmsg'); if (e) e.textContent = t; }, bad = []; let n = 0;
+    addEventListener('beforeunload', hold);
+    for (const f of list) {
+      n++;
+      try {
+        await one(job, type, f, t => say(`Uploading ${n} of ${list.length}: ${f.name}, ${t}`));
+      } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+    }
+    removeEventListener('beforeunload', hold); say(bad.length ? 'Not uploaded. ' + bad.join(' ') : ''); if (bad.length < list.length) toast('Uploaded'); await load(job); up = bad.length ? up : '';
+  }
+  const hold = e => e.preventDefault();
+
+  // ---------- sign-ins and Dropbox settings (owner)
+  let users = null, box = null;
+  async function loadUsers() { try { [users, box] = await Promise.all([call('users'), call('dropbox_info')]); draw(); } catch (x) { toast(x.message); } }
+  function admin() {
+    if (!me.admin) return '';
+    if (!users) { setTimeout(loadUsers); return '<section class="card"><h2>Sign-ins</h2><p class="soft">Loading…</p></section>'; }
+    return `<section class="card"><div class="row sp"><h2>Sign-ins</h2><button type="button" class="go" data-act="user">Add a sign-in</button></div><p class="small soft">Owners see everything. Everyone else sees only the projects you pick.</p><ul class="list">${users.map(u => `<li><div>${esc(u.name)}<br><span class="small soft">${esc(u.email)}, ${!u.on ? 'turned off' : u.admin ? 'owner' : `${u.jobs.length} project${u.jobs.length === 1 ? '' : 's'}, ${u.seesMoney ? 'sees money' : 'no prices or pay'}`}${u.on && !u.ready ? ', has not signed in yet' : ''}</span></div>${u.on ? `<button type="button" class="link" data-act="invite" data-id="${esc(u.id)}">${u.ready ? 'Reset password' : 'Get link'}</button>` : ''}<button type="button" class="link" data-act="user" data-id="${esc(u.id)}">Edit</button></li>`).join('')}</ul></section>
+      <section class="card"><div class="row sp"><h2>Dropbox</h2>${box.on ? '<button type="button" data-act="dropOff">Disconnect</button>' : '<button type="button" class="go" data-act="dropbox">Connect Dropbox</button>'}</div><p class="soft">${box.on ? `Connected. Project folders are kept in ${esc(box.root || 'the app’s own Dropbox folder')}.` : 'Not connected. Documents need this.'}</p></section>`;
+  }
+  const { FORMS, F: fld, D } = app;
+  FORMS.user = id => {
+    const u = (users || []).find(x => x.id === id) || { on: true, jobs: [] };
+    return { title: id ? 'Edit sign-in' : 'Add a sign-in', fields: [fld('name', 'Name', 'text', u.name), fld('email', 'Email', 'text', u.email), fld('admin', 'Owner: sees and changes everything', 'check', u.admin), fld('money', 'Can see prices, costs and pay on their projects', 'check', u.seesMoney), fld('on', 'Sign-in is on', 'check', u.on), fld('h', '', 'html', '<h3>Projects</h3><p class="soft small">They see only the ones ticked. Owners see all of them.</p>'), ...D.jobs.map(j => fld('j-' + j.id, esc(j.name), 'check', u.jobs.includes(j.id)))],
+      async save(v) { const r = await call('user_save', { id: id || '', name: v.name, email: v.email, admin: v.admin, money: v.money, on: v.on, jobs: D.jobs.filter(j => v['j-' + j.id]).map(j => j.id) }); await loadUsers(); if (!id) setTimeout(() => invite(r.id)); } };
+  };
+  let link = '';
+  FORMS.link = () => ({ title: 'Send them this link', copy: 1, fields: [fld('msg', 'Text or email it to them yourself. It works once, for 3 days, and lets them choose a password.', 'area', link)] });
+  const invite = async id => { try { link = back + '#invite-' + (await call('invite', { id })).token; app.open('link'); } catch (x) { toast(x.message); } };
+  FORMS.dropbox = () => ({ title: 'Connect Dropbox', fields: [fld('key', 'Dropbox app key', 'text', box?.key || ''), fld('root', 'Folder for projects', 'text', box?.root || '', { help: 'Leave blank to use the app’s own Dropbox folder.' })], async save(v) { const r = await call('dropbox_start', { key: v.key.trim(), root: v.root.trim(), back }); location.href = r.url; await new Promise(() => {}); } });
+  FORMS.upload = job => ({ title: 'Add documents', fields: [fld('type', 'Kind of document', 'select', 'photos', { opts: types().filter(t => t[0] !== 'other') }), fld('files', '', 'html', '<label>Files<input type="file" id="f-files" multiple></label>')],
+    async save(v) { const l = [...$('#f-files').files]; if (!l.length) throw new app.Bad('Pick at least one file.'); setTimeout(() => send(job, v.type, l)); } });
+  const acts = {
+    invite,
+    async fileDel(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete from Dropbox?'; return; } b.disabled = true; try { await call('file_delete', { id }); toast('Deleted. Dropbox keeps deleted files for a while.'); } catch (x) { toast(x.message); } load(app.job()); },
+    async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); } catch (x) { toast(x.message); } },
+  };
+  const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
+  const attach = async (job, type, f, say) => { const id = await one(job, type, f, say); setTimeout(() => load(job)); return id; };
+  return { db, dl, me, docs, admin, acts, attach, dropbox: () => st.dropbox };
+}
