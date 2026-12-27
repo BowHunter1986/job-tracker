@@ -195,7 +195,7 @@ function vJob(j){
   };
   return `<div class="stack"><div class="row sp">${btn('back','All jobs','','link')}${money()?btn('job','Edit job',j.id):''}</div>
   <div><div class="row sp"><h2 style="font-size:28px">${esc(j.name)}</h2><span class="tag">${esc(j.status)}</span></div>${j.client||j.address?`<p class="soft">${[j.client,j.address].filter(Boolean).map(esc).join(', ')}</p>`:''}</div>
-  ${callLinks(j)?`<div class="row">${callLinks(j)}</div>`:''}
+  ${callLinks(j)||host&&money()?`<div class="row">${host&&money()?btn('send','Send to customer',j.id):''}${callLinks(j)}</div>`:''}
   <div class="row acts">${btn('log','Log hours',j.id,'go')}${money()?btn('cost','Add a cost',j.id)+btn('extra','Add an extra',j.id):''}</div>
   <div class="tabs"><div role="tablist" aria-label="Project">${T.map(([k,n,c])=>`<button type="button" role="tab" data-act="tab" data-tab="${k}" data-id="${k}" aria-selected="${k===tab}">${ic(k)}${n}${c?`<span class="cnt" aria-label="${c} left">${c}</span>`:''}</button>`).join('')}</div></div>
   ${body[tab]()}</div>`;
@@ -219,7 +219,7 @@ function vQuotes(){
 }
 function vQuote(q){
   const j=byId('jobs',q.jobId),qb=owner()&&host?.qb();
-  return `<div class="row sp noprint">${btn('quotes','All quotes','','link')}<div class="row">${host?btn('print','Print or PDF'):''}${btn('quoteEdit','Edit',q.id)}</div></div>
+  return `<div class="row sp noprint">${btn('quotes','All quotes','','link')}<div class="row">${host&&j?btn('send','Send',q.jobId+'|'+q.id,'go'):''}${host?btn('print','Print or PDF'):''}${btn('quoteEdit','Edit',q.id)}</div></div>
   <section class="sheet"><div class="row sp" style="align-items:flex-start"><div><img src="logo-full.webp" alt="${CO.name}" width="760" height="485" style="width:210px;height:auto;display:block"><p class="soft small" style="margin-top:6px">${CO.line}</p></div><div style="text-align:right"><b>Quote ${esc(q.number)}</b><br>${nice(q.date)}</div></div>
    <p style="margin:24px 0 0"><b>${esc(q.customer)}</b>${j?.address?`<br>${esc(j.address)}`:''}</p><h3 style="margin:18px 0 6px;font-size:21px">${esc(q.title)}</h3>
    <table class="num"><thead><tr><th scope="col">Work</th><th scope="col">Quantity</th><th scope="col">Amount</th></tr></thead><tbody>${(q.lines||[]).map(l=>`<tr><td>${esc(l.desc)}</td><td>${hrs(N(l.qty))} ${esc(l.unit)}<br><span class="soft small">at ${usd(N(l.price))}</span></td><td>${usd(Math.round(N(l.qty)*N(l.price)*100)/100)}</td></tr>`).join('')}</tbody></table>
@@ -291,7 +291,7 @@ function vPeople(){
   return `<div class="row">${btn('person','Add a person','','go')}</div><section class="card"><h2>People</h2><p class="soft small">Cost is what an hour costs you. Charge is what the customer pays.</p>${rates('people','person')||'<p class="soft">Add yourself first.</p>'}</section>
   <section class="card"><div class="row sp"><h2>Equipment list</h2>${btn('machine','Add a machine')}</div><p class="soft small">Service and maintenance are on the Equipment tab.</p>${rates('machines','machine')||'<p class="soft">Add your machines and trucks here.</p>'}</section>
   ${host?host.admin():''}${lookCard()}${meCard}
-  ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','equip','costs','extras','permits','service'].map(k=>btn('csv',k==='equip'?'Equipment hours':k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
+  ${dl?`<section class="card"><h2>Import and export</h2><p class="soft small">Import adds to your lists from a spreadsheet, and shows you what it will do first.</p><div class="row" style="margin-top:10px">${btn('importCsv','Import a file','','go')}</div><h3 style="margin-top:16px">Export</h3><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${Object.entries(IO).map(([k,v])=>btn('csv',v[0],k)).join('')}</div></section>`:''}`;
 }
 // Light, dark, or whatever the phone is set to. Kept on each device.
 const LOOKS=['','light','dark'],LN={'':'Same as phone',light:'Light',dark:'Dark'};
@@ -447,12 +447,69 @@ $('#form').addEventListener('submit',async ev=>{
 });
 $('#form').addEventListener('input',()=>{had();live()});
 $('#dlg').addEventListener('cancel',()=>{cur=null});
+// Import and export. The same columns go out and come back in. s text, n number, d date, b yes or no; ! means it has to be there.
+// J job, P person, E machine by name for hours, V machine for service, K kind of cost. The id column lets a file update what it came from.
+const IO={
+ jobs:['Jobs',{name:'s!',client:'s',phone:'s',address:'s',status:'s',start:'d',end:'d',price:'n',paid:'n',sqft:'n',details:'s',notes:'s'}],
+ machines:['Equipment list',{name:'s!',serial:'s',details:'s',unit:'s',rate:'n',bill:'n',active:'b',gone:'b'}],
+ service:['Equipment service',{date:'d!',machine:'V!',kind:'s!',meter:'n',note:'s',by:'s',cost:'n',nextMeter:'n',nextDate:'d'}],
+ people:['People',{name:'s!',rate:'n',bill:'n',active:'b'}],
+ hours:['Man hours',{date:'d!',job:'J!',name:'P!',hours:'n!',rate:'n',bill:'n',note:'s'}],
+ equip:['Equipment hours',{date:'d!',job:'J!',name:'E!',hours:'n!',rate:'n',bill:'n',note:'s'}],
+ costs:['Costs',{date:'d',job:'J!',kind:'K',vendor:'s',note:'s',amount:'n!',billIn:'b'}],
+ extras:['Extras',{date:'d',job:'J!',desc:'s!',amount:'n!',status:'s',how:'s',okDate:'d'}],
+ permits:['Permits',{job:'J!',kind:'s!',number:'s',agency:'s',status:'s',applied:'d',expires:'d',inspect:'d',note:'s'}],
+ prices:['Price list',{name:'s!',unit:'s',price:'n!'}]};
+const KEY={J:'jobId',P:'personId',E:'personId',V:'machineId',K:'cat'},FROM={J:'jobs',P:'people',E:'machines',V:'machines'},NAMED=['jobs','machines','people','prices'];
+const ALSO={machine:'name',equipment:'name',item:'name',description:'details',notes:'details',vin:'serial',serialnumber:'serial',serialnumberorvin:'serial',cost:'rate',costperhour:'rate',charge:'bill',chargeperhour:'bill'};
 async function csv(k){
-  const cols={jobs:['name','client','phone','address','status','start','end','price','extras','paid','sqft','labor','equipment','costs','left','details','notes'],hours:['date','job','name','hours','rate','bill','note'],equip:['date','job','name','hours','rate','bill','note'],permits:['job','kind','number','agency','status','applied','expires','inspect','note'],costs:['date','job','kind','vendor','note','amount','billIn'],extras:['date','job','desc','amount','status','how','okDate'],service:['date','machine','kind','meter','note','by','cost','nextMeter','nextDate']}[k];
+  const c=IO[k][1],extra=k==='jobs'?['extras','labor','equipment','costs','left']:[];
   const cell=v=>{let s=String(v??'');if(typeof v!=='number'&&/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):null,x={...e,job:byId('jobs',e.jobId)?.name,machine:byId('machines',e.machineId)?.name,kind:k==='service'?e.kind:k==='permits'?e.kind:catName(e.cat),...(s?{extras:s.add,labor:s.labor,equipment:s.equip,costs:s.mat,left:s.left}:{})};return cols.map(c=>cell(x[c])).join(',')});
-  try{await dl.save({filename:`jensen-${k}-${iso(new Date())}.csv`,data:'\ufeff'+[cols.join(','),...rows].join('\r\n')})}catch{toast('Download did not finish')}
+  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):{};
+    return[...Object.entries(c).map(([n,t])=>t[0]==='J'||t[0]==='V'?byId(FROM[t[0]],e[KEY[t[0]]])?.name:t[0]==='K'?catName(e.cat):t[0]==='b'?(n==='active'||n==='billIn'?e[n]!==false:!!e[n])?'yes':'no':e[n]),...(k==='jobs'?[s.add,s.labor,s.equip,s.mat,s.left]:[]),e.id].map(cell).join(',')});
+  try{await dl.save({filename:`jensen-${k}-${iso(new Date())}.csv`,data:'\ufeff'+[[...Object.keys(c),...extra,'id'].join(','),...rows].join('\r\n')})}catch{toast('Download did not finish')}
 }
+function csvRows(t){const R=[];let r=[],c='',q=false;t=t.replace(/^\ufeff/,'');const sep=(t.split('\n')[0].match(/\t/g)||[]).length>(t.split('\n')[0].match(/,/g)||[]).length?'\t':',';
+  for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=h}else if(h==='"'&&!c)q=true;else if(h===sep){r.push(c);c=''}else if(h==='\n'){r.push(c.replace(/\r$/,''));R.push(r);r=[];c=''}else c+=h}
+  if(c||r.length){r.push(c.replace(/\r$/,''));R.push(r)}return R.filter(r=>r.some(v=>v.trim()))}
+const low=s=>String(s??'').trim().toLowerCase();
+// Reads the file and says what it would do. Nothing is saved until Import is pressed.
+function readCsv(k,text){
+  const c=IO[k][1],R=csvRows(text),out={add:[],edit:[],same:0,bad:[]};if(R.length<2)throw new Bad('That file has no rows to bring in.');if(R.length>2001)throw new Bad('That is more than 2,000 rows. Split it into smaller files.');
+  const names=Object.fromEntries([...Object.keys(c),'id'].map(n=>[n.toLowerCase(),n])),seen=new Set(),H=R[0].map(h=>{const s=low(h).replace(/[^a-z0-9]/g,'');let n=names[s]||(NAMED.includes(k)&&names[(ALSO[s]||'').toLowerCase()]);if(seen.has(n))n=null;if(n)seen.add(n);return n||null});
+  const miss=Object.keys(c).filter(n=>c[n].endsWith('!')&&!H.includes(n));if(miss.length)throw new Bad(`The first row needs a column named ${miss.join(', ')}. Export this list to see the columns.`);
+  R.slice(1).forEach((r,i)=>{const d={};let id='';
+    try{H.forEach((n,x)=>{if(!n)return;let v=(r[x]??'').trim();if(/^'[=+\-@\t]/.test(v))v=v.slice(1);if(n==='id'){id=v;return}const t=c[n][0];if(!v){if(c[n][1])throw new Bad(`${n} is blank`);return}
+        if(t==='n')d[n]=numv(v,n);else if(t==='b')d[n]=/^(yes|y|true|1|x)$/i.test(v);
+        else if(t==='d'){const m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/),s=m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`:v;if(!/^\d{4}-\d\d-\d\d$/.test(s)||iso(day(s))!==s)throw new Bad(`${n} is not a date`);d[n]=s}
+        else if(t==='K'){const m=CATS.find(q=>q[0]===v||low(q[1])===low(v));if(!m)throw new Bad(`${v} is not a kind of cost here`);d.cat=m[0]}
+        else if(FROM[t]){const m=D[FROM[t]].filter(q=>low(q.name)===low(v));if(!m.length)throw new Bad(`${v} is not in your ${t==='J'?'jobs':t==='P'?'people':'equipment list'}`);d[KEY[t]]=m[0].id;if(t==='P'||t==='E')d.name=m[0].name}
+        else d[n]=v});
+      const pickOne=(n,l)=>{if(d[n]==null)return;const m=l.find(q=>low(q)===low(d[n]));if(!m)throw new Bad(`${n} needs to be one of: ${l.join(', ')}`);d[n]=m};
+      if(k==='jobs')pickOne('status',STAT);if(k==='permits')pickOne('status',PS);if(k==='machines')pickOne('unit',['hours','miles']);if(k==='extras'){const m=Object.entries(XS).find(q=>low(q[1])===low(d.status));if(m)d.status=m[0];pickOne('status',Object.keys(XS))}
+      if((k==='hours'||k==='equip')&&!(d.hours>0&&d.hours<=1000))throw new Bad('hours need to be more than zero');
+      const old=(id&&byId(k,id))||(NAMED.includes(k)&&D[k].find(e=>low(e.name)===low(d.name)));
+      const eq=e=>Object.entries(d).every(([n,v])=>v===(typeof v==='boolean'?(n==='active'||n==='billIn'?e[n]!==false:!!e[n]):e[n]));
+      if(old){eq(old)?out.same++:out.edit.push([old.id,d,strip(old)])}else if(D[k].some(eq))out.same++;
+      else if(NAMED.includes(k)&&out.add.some(e=>low(e.name)===low(d.name)))throw new Bad(`${d.name} is in the file twice`);else out.add.push(d);
+    }catch(e){if(!(e instanceof Bad))throw e;out.bad.push(`Row ${i+2}: ${e.message}`)}});
+  return out;
+}
+const FRESH={jobs:{status:'Bid',est:{},price:null,paid:null},machines:{active:true,unit:'hours',rate:null,bill:null},people:{active:true,rate:null,bill:null},prices:{unit:'sq ft',active:true},costs:{cat:'5384',billIn:true,vendor:'',note:''},extras:{status:'waiting'},permits:{status:'Needed'},hours:{note:''},equip:{note:''},service:{meter:null,nextMeter:null,nextDate:'',note:'',by:''}};
+let imp=null;
+async function lookCsv(){const f=$('#f-csv')?.files[0],o=$('#iout');imp=null;if(!f||!o)return;
+  try{if(/\.(xlsx?|numbers)$/i.test(f.name))throw new Bad('Open that file, save or export it as CSV, then pick the CSV.');if(f.size>5e6)throw new Bad('That file is too big.');
+    const k=$('#f-kind').value,r=readCsv(k,await f.text());imp={k,...r};const n=(c,t)=>c?`<li>${c} ${t}</li>`:'';
+    o.innerHTML=`<ul>${n(r.add.length,'new')}${n(r.edit.length,'already here, will be updated')}${n(r.same,'already here and the same, skipped')}${n(r.bad.length,'with a problem, skipped')}</ul>${r.bad.length?`<p class="bad small">${r.bad.slice(0,8).map(esc).join('<br>')}${r.bad.length>8?`<br>and ${r.bad.length-8} more`:''}</p>`:''}`;
+  }catch(e){o.innerHTML=`<p class="bad">${esc(e instanceof Bad?e.message:'That file could not be read.')}</p>`}}
+document.addEventListener('change',e=>{if(e.target.id==='f-csv'||e.target.id==='f-kind'&&$('#f-csv'))lookCsv()});
+FORMS.importCsv=k=>({title:'Import a list',saveText:'Import',busyText:'Importing. Keep this page open.',long:1,quiet:1,fields:[F('kind','What is in the file','select',k||'machines',{opts:Object.entries(IO).map(([a,b])=>[a,b[0]])}),F('f','','html','<label>CSV file<small>From Excel or Google Sheets, save or download it as CSV. The first row holds the column names. To see them, export the same list first.</small><input type="file" id="f-csv" accept=".csv,.tsv,.txt,text/csv"></label>'),F('o','','html','<div id="iout" role="status"></div>')],
+  async save(){if(!imp)throw new Bad('Pick a CSV file first.');const{k,add,edit}=imp;if(!add.length&&!edit.length)throw new Bad('There is nothing to bring in from that file.');
+    const done=[];let n=0;const say=()=>$('#ferr').textContent=`Importing ${++n} of ${add.length+edit.length}`,base=D[k].length;
+    try{for(const[i,d]of add.entries()){say();const id=newId(k),p=k==='hours'||k==='equip'?byId(k==='hours'?'people':'machines',d.personId):null;await put(k,id,{...FRESH[k],...(p?{rate:p.rate??null,bill:p.bill??null}:{}),...(NAMED.includes(k)&&k!=='jobs'?{order:base+i+1}:{}),...d});done.push([id,null])}
+      for(const[id,d,old]of edit){say();await put(k,id,d,1);done.push([id,old])}}
+    catch(e){imp=null;throw new Bad(`Stopped after ${done.length}. ${why(e)} Pick the file again to bring in the rest.`)}
+    imp=null;toast(`Imported ${done.length}`,async()=>{for(const[id,old]of done)await(old?db.doc(k+'/'+id).set(old):db.doc(k+'/'+id).delete())})}});
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;const{act,id}=b.dataset;
   if(act==='open'){tab='over';mem.set('jt-job',id);location.hash='job-'+id}else if(act==='back')location.hash='jobs';else if(act==='gearOpen')location.hash='machine-'+id;else if(act==='gearBack')location.hash='equipment';

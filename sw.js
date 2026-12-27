@@ -4,7 +4,7 @@ self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.o
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('api.php')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('api.php') || /\/(share|privacy|terms)\.html$/.test(u.pathname)) return;
   const key = e.request.mode === 'navigate' ? 'index.html' : e.request;
   e.respondWith((async () => {
     const c = await caches.open('app'), old = await c.match(key, { ignoreSearch: true });

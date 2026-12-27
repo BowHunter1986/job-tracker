@@ -79,3 +79,11 @@ The equipment list is kept on the More page. The Equipment tab shows each machin
 ## Connections
 
 Each connection on the More page has a box: green when the last test worked, red when it did not, plain when it is not connected. Test really uses the service: Dropbox saves and removes a small file, Claude answers one word, QuickBooks reads the company name. A new connection tests itself once.
+
+## Import and export
+
+More > Import and export. Every list exports to CSV, and the same columns can be imported. Import shows what is new, what will be updated and what has a problem before anything is saved, and can be undone right after. Names match existing jobs, people, machines and prices. The equipment list goes in this way once it is finished.
+
+## Sending things to a customer
+
+"Send to customer" in a job makes a private link to the quotes, photos and files that were picked. The owner texts or emails it from his own phone or email, so the app needs no mail or text service. The page needs no sign-in. A link holds a copy of the quote as it was, works for 60 days, shows when it was opened, and can be turned off on the job's Files tab. Later: let the customer approve a quote from that page.

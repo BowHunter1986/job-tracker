@@ -60,6 +60,7 @@ function db(): PDO {
     CREATE TABLE IF NOT EXISTS folders(job_id TEXT PRIMARY KEY, folder_id TEXT UNIQUE NOT NULL, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, job_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, job_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, session TEXT NOT NULL, pos INT NOT NULL, size INT NOT NULL, at INT NOT NULL);
+    CREATE TABLE IF NOT EXISTS shares(token TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL, by_user TEXT, at INT NOT NULL, expires INT NOT NULL, opened INT);
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);");
   return $db;
 }
@@ -168,6 +169,7 @@ function write(array $u, array $in): void {
       [$coll, $id, $coll === 'jobs' ? $id : ($new['jobId'] ?? null), json_encode($new, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time()]);
   } else {
     q('DELETE FROM docs WHERE coll=? AND id=?', [$coll, $id]);
+    if ($coll === 'jobs') q('DELETE FROM shares WHERE job_id=?', [$id]);
     if ($coll === 'jobs') q('DELETE FROM docs WHERE job_id=?', [$id]);   // files stay in Dropbox
   }
   bump();
@@ -271,6 +273,40 @@ function need_file(array $u, string $id): array {
   $f = one('SELECT f.*, d.path FROM files f JOIN folders d ON d.job_id=f.job_id WHERE f.id=?', [$id]);
   if (!$f || !can_job($u, $f['job_id']) || !can_type($u, $f['type'])) stop(404, 'That file was not found.');
   return $f;
+}
+// ---------- links for customers: they open only what was picked, need no sign-in, and stop working after 60 days
+function share_make(array $u, array $in): array {
+  $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
+  $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes');
+  if (!$fs && !$qs || count($fs) > 60 || count($qs) > 10) stop(400, 'Pick 1 to 60 things to send.');
+  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => []];
+  foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
+  foreach ($qs as $id) {                           // a copy, so later edits do not change what the customer was sent
+    $r = one("SELECT data FROM docs WHERE coll='quotes' AND id=? AND job_id=?", [$id, $job]) ?? stop(404, 'That quote was not found.');
+    $d['quotes'][] = array_intersect_key(json_decode($r['data'], true), array_flip(['number', 'date', 'title', 'customer', 'lines', 'note', 'terms']));
+  }
+  $t = bin2hex(random_bytes(20)); q('DELETE FROM shares WHERE expires<?', [time()]);
+  q('INSERT INTO shares VALUES(?,?,?,?,?,?,NULL)', [hash('sha256', $t), $job, json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time(), time() + 60 * 86400]);
+  return ['token' => $t];
+}
+function need_share(mixed $t): array {
+  $r = is_string($t) && preg_match('/^[0-9a-f]{40}$/', $t) ? one('SELECT * FROM shares WHERE token=? AND expires>?', [hash('sha256', $t), time()]) : null;
+  if (!$r) stop(404, 'This link has run out or was turned off. Please ask Jensen Custom Construction for a new one.');
+  return $r + ['d' => json_decode($r['data'], true)];
+}
+// Passes the file through so it downloads under its own name.
+function send_file(string $url, string $name): never {
+  set_time_limit(0); while (ob_get_level()) ob_end_clean();
+  $c = curl_init($url); $sent = false;
+  curl_setopt_array($c, [CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_LOW_SPEED_LIMIT => 1000, CURLOPT_LOW_SPEED_TIME => 60, CURLOPT_FAILONERROR => true, CURLOPT_WRITEFUNCTION => function ($c, $b) use (&$sent, $name) {
+    if (!$sent) {
+      $sent = true; $n = curl_getinfo($c, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T); header('Content-Type: application/octet-stream'); if ($n > 0) header("Content-Length: $n");
+      header('Content-Disposition: attachment; filename="' . preg_replace('/[^\x20-\x7e]|["\\\\%]/', '_', $name) . "\"; filename*=UTF-8''" . rawurlencode($name));
+    }
+    echo $b; flush(); return connection_aborted() ? 0 : strlen($b);
+  }]);
+  curl_exec($c); if (!$sent) stop(502, 'Dropbox did not send that file. Try again in a minute.');
+  exit;
 }
 // ---------- Claude: measuring from photos
 function claude(string $key, array $ask, int $wait): array {
@@ -476,6 +512,20 @@ function run(string $a, array $in): mixed {
     case 'dropbox_info': need_admin(); return ['on' => (bool)setting('dbx_refresh'), 'key' => setting('dbx_key'), 'root' => (string)setting('dbx_root')];
     case 'dropbox_off': need_admin(); if (setting('dbx_refresh')) dbx('auth/token/revoke', null, null, true); foreach (['dbx_refresh', 'dbx_access', 'dbx_exp', 'test_dropbox'] as $k) put($k, null); return ['ok' => true];
 
+    case 'share_make': return share_make(need_user(), $in);
+    case 'shares':
+      $u = need_user(); $job = str($in, 'job'); need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
+      return array_map(function ($r) {
+        $d = json_decode($r['data'], true); $n = count($d['files']);
+        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened']];
+      }, q('SELECT * FROM shares WHERE job_id=? AND expires>? ORDER BY at DESC', [$job, time()])->fetchAll());
+    case 'share_off':
+      $u = need_user(); $r = one('SELECT job_id FROM shares WHERE token=?', [str($in, 'id')]); if (!$r || !money($u) || !can_job($u, $r['job_id'])) stop(404, 'That link was not found.');
+      q('DELETE FROM shares WHERE token=?', [str($in, 'id')]); return ['ok' => true];
+    case 'shared':                                 // the customer's page; no sign-in
+      $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
+      return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])] + $r['d'] + ['expires' => $r['expires']];
+
     case 'measure': return measure(need_user(), $in);
     case 'qb_quote': need_admin(); return qb_quote($in);
     case 'links':                                  // says what is connected; never returns a key
@@ -503,15 +553,20 @@ header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
 try {
   $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
   if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $u = need_user(); $f = need_file($u, is_string($_GET['id'] ?? null) ? $_GET['id'] : '');
+    $open = in_array($a, ['sfile', 'sthumb', 'sdownload'], true);
+    if ($open) {                                   // a file on a customer link
+      $r = need_share($_GET['t'] ?? null); $f = $r['d']['files'][(int)($_GET['i'] ?? -1)] ?? stop(404, 'That file was not found.');
+      $f['path'] = one('SELECT path FROM folders WHERE job_id=?', [$r['job_id']])['path'] ?? stop(404, 'That file was not found.'); $a = substr($a, 1);
+    } else { $u = need_user(); $f = need_file($u, is_string($_GET['id'] ?? null) ? $_GET['id'] : ''); }
     if ($a === 'thumb') {
-      $t = dbx('files/get_thumbnail_v2', ['resource' => ['.tag' => 'path', 'path' => $f['id']], 'format' => 'jpeg', 'size' => 'w256h256', 'mode' => 'fitone_bestfit'], '', true);
+      $t = dbx('files/get_thumbnail_v2', ['resource' => ['.tag' => 'path', 'path' => $f['id']], 'format' => 'jpeg', 'size' => $open ? 'w640h480' : 'w256h256', 'mode' => 'fitone_bestfit'], '', true);
       if (is_string($t)) stop(404, 'No preview.');
       header('Content-Type: image/jpeg'); header('Cache-Control: private, max-age=86400'); echo $t['bytes']; exit;
     }
-    if ($a !== 'file') stop(404, 'Not found.');
+    if ($a !== 'file' && $a !== 'download') stop(404, 'Not found.');
     $l = dbx('files/get_temporary_link', ['path' => $f['id']]);
-    if (($now = type_of($l['metadata']['path_lower'], $f['path'])) === null || !can_type($u, $now)) stop(404, 'That file is no longer in this project.');
+    if (($now = type_of($l['metadata']['path_lower'], $f['path'])) === null || !$open && !can_type($u, $now)) stop(404, 'That file is no longer in this project.');
+    if ($a === 'download') send_file($l['link'], $l['metadata']['name']);
     header('Referrer-Policy: no-referrer'); header('Location: ' . $l['link'], true, 302); exit;
   }
   // The custom header and same-site cookie stop other websites from acting as the person.

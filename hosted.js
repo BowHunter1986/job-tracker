@@ -106,7 +106,15 @@ export async function connect(app) {
     const g = types().map(([k, n]) => [k, n, (f.list || []).filter(x => x.type === k)]).filter(x => x[2].length);
     return `<section class="card"><div class="row sp"><h2>Documents</h2><div class="row">${me.money ? `<button type="button" data-act="measure" data-id="${esc(job)}">Measure with Claude</button>` : ''}<button type="button" class="go" data-act="upload" data-id="${esc(job)}">Add documents</button></div></div><p class="small soft">Kept in this project's Dropbox folder. Anything added there shows here too.</p>
       <p role="status" id="upmsg">${esc(up)}</p>${f.err ? `<p class="bad">${esc(f.err)}</p>` : ''}${!f.list && !f.err ? '<p class="soft">Loading documents…</p>' : ''}${f.list && !g.length ? '<p class="soft">No documents yet.</p>' : ''}
-      ${g.map(([k, n, l]) => `<h3 style="margin-top:16px">${n}</h3>${k === 'photos' ? `<div class="pics">${l.map(x => `<a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></a>`).join('')}</div>` : ''}<ul class="list">${l.map(x => `<li><div><a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a><br><span class="small soft">${size(x.size)}, ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>${me.money ? `<button type="button" class="link bad" data-act="fileDel" data-id="${esc(x.id)}">Delete</button>` : ''}</li>`).join('')}</ul>`).join('')}</section>`;
+      ${g.map(([k, n, l]) => `<h3 style="margin-top:16px">${n}</h3>${k === 'photos' ? `<div class="pics">${l.map(x => `<a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></a>`).join('')}</div>` : ''}<ul class="list">${l.map(x => `<li><div><a href="api.php?a=file&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a><br><span class="small soft">${size(x.size)}, ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span></div><a href="api.php?a=download&id=${encodeURIComponent(x.id)}" download>Download</a>${me.money ? `<button type="button" class="link bad" data-act="fileDel" data-id="${esc(x.id)}">Delete</button>` : ''}</li>`).join('')}</ul>`).join('')}</section>${sent(job)}`;
+  }
+  // ---------- sending things to the customer: a private link to just what was picked, which the person texts or emails themselves
+  const S = {};
+  async function loadSent(job) { try { S[job] = await call('shares', { job }); } catch { S[job] = S[job] || []; } if (app.job() === job) draw(); }
+  function sent(job) {
+    if (!me.money) return ''; if (!S[job]) { S[job] = []; setTimeout(() => loadSent(job)); }
+    const d = t => new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return S[job].length ? `<section class="card"><h2>Customer links</h2><p class="small soft">Anyone with the link can open it until it runs out.</p><ul class="list">${S[job].map(x => `<li><div>${esc(x.what)}<br><span class="small soft">Made ${d(x.at)}, works until ${d(x.expires)}${x.opened ? `, opened ${d(x.opened)}` : ', not opened yet'}</span></div><button type="button" class="link bad" data-act="shareOff" data-id="${esc(x.id)}">Turn off</button></li>`).join('')}</ul></section>` : '';
   }
   async function one(job, type, f, say) {
     const s = await call('upload_start', { job, type, name: f.name, size: f.size }); let pos = 0, tries = 0;
@@ -187,6 +195,25 @@ export async function connect(app) {
     return { title: id ? 'Edit sign-in' : 'Add a sign-in', fields: [fld('name', 'Name', 'text', u.name), fld('email', 'Email', 'text', u.email), fld('admin', 'Owner: sees and changes everything', 'check', u.admin), fld('money', 'Can see prices, costs and pay on their projects', 'check', u.seesMoney), fld('on', 'Sign-in is on', 'check', u.on), fld('h', '', 'html', '<h3>Projects</h3><p class="soft small">They see only the ones ticked. Owners see all of them.</p>'), ...D.jobs.map(j => fld('j-' + j.id, esc(j.name), 'check', u.jobs.includes(j.id)))],
       async save(v) { const r = await call('user_save', { id: id || '', name: v.name, email: v.email, admin: v.admin, money: v.money, on: v.on, jobs: D.jobs.filter(j => v['j-' + j.id]).map(j => j.id) }); await loadUsers(); if (!id) setTimeout(() => invite(r.id)); } };
   };
+  let share = null;
+  FORMS.sendPick = arg => {
+    const [job, qid] = arg.split('|'), l = F[job]?.list || [], qs = D.quotes.filter(q => q.jobId === job), box = (id, text, on) => `<label class="chk"><input type="checkbox" name="${id}"${on ? ' checked' : ''}>${text}</label>`;
+    const g = types().map(([k, n]) => [k, n, l.filter(x => x.type === k)]).filter(x => x[2].length);
+    if (!qs.length && !l.length) return { title: 'Send to customer', info: 1, fields: [fld('h', '', 'html', `<p>There is nothing to send yet. Make a quote${st.dropbox ? ' or add photos and files' : ', or connect Dropbox to add photos and files'} first.</p>`)] };
+    return { title: 'Send to customer', saveText: 'Next', quiet: 1, long: 1, fields: [
+      ...(qs.length ? [fld('q', '', 'html', '<h3>Quotes</h3>' + qs.map(q => box('q-' + esc(q.id), `Quote ${esc(q.number)}${q.title ? ', ' + esc(q.title) : ''}`, q.id === qid)).join(''))] : []),
+      ...g.map(([k, n, l]) => fld('g' + k, '', 'html', `<h3>${n}</h3>` + (k === 'photos' ? `<div class="pics pick">${l.map(x => `<label><input type="checkbox" name="f-${esc(x.id)}"><img alt="${esc(x.name)}" loading="lazy" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></label>`).join('')}</div>` : l.map(x => box('f-' + esc(x.id), esc(x.name))).join('')))),
+      ...(l.length ? [fld('d', '', 'html', '<button type="button" data-act="grab">Download the picked files</button>')] : [])],
+      async save(v) {
+        const on = p => Object.keys(v).filter(k => k.startsWith(p) && v[k]).map(k => k.slice(2)), quotes = on('q-'), files = on('f-'); if (!quotes.length && !files.length) throw new app.Bad('Tick what you want to send.');
+        const j = D.jobs.find(x => x.id === job) || {}, r = await call('share_make', { job, quotes, files }), who = D.quotes.filter(q => q.jobId === job && q.email).pop();
+        const what = [quotes.length && (quotes.length > 1 ? 'your quotes' : 'your quote'), files.length && (files.length > 1 ? 'some files' : 'a file')].filter(Boolean).join(' and ');
+        share = { phone: j.phone || '', email: who?.email || '', msg: `Hi${j.client ? ' ' + j.client.split(' ')[0] : ''}, this is Jensen Custom Construction. Here ${what.includes('some files') || quotes.length > 1 || what.includes(' and ') ? 'are' : 'is'} ${what} for ${j.name}: ${new URL('share.html', location.href.split('#')[0])}#${r.token}` };
+        loadSent(job); setTimeout(() => app.open('sendTo'));
+      } };
+  };
+  FORMS.sendTo = () => share && ({ title: 'Send it', copy: 1, fields: [fld('msg', 'Message', 'area', share.msg), fld('phone', 'Phone', 'tel', share.phone, { half: 1 }), fld('email', 'Email', 'text', share.email, { half: 1 }),
+    fld('b', '', 'html', '<div class="row"><button type="button" class="go" data-act="sendText">Text</button><button type="button" class="go" data-act="sendMail">Email</button></div><p class="soft small" style="margin-top:8px">This opens your own texts or email with the message filled in, and you press send. Texting works from a phone. The link works for 60 days.</p>')] });
   let link = '';
   FORMS.link = () => ({ title: 'Send them this link', copy: 1, fields: [fld('msg', 'Text or email it to them yourself. It works once, for 3 days, and lets them choose a password.', 'area', link)] });
   const invite = async id => { try { link = back + '#invite-' + (await call('invite', { id })).token; app.open('link'); } catch (x) { toast(x.message); } };
@@ -202,6 +229,14 @@ export async function connect(app) {
     async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
     async signOut(id, b) { if (queue.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); location.replace('./'); location.reload(); },
     invite, testLink: test,
+    async send(id, b) { const job = id.split('|')[0]; b.disabled = true; if (st.dropbox) { try { (F[job] ||= {}).list = await call('files', { job }); } catch (x) { toast(x.message); } } b.disabled = false; app.open('sendPick', id); },
+    sendText() { const p = $('#f-phone').value.replace(/[^\d+]/g, ''); if (!p) { $('#ferr').textContent = 'Enter a phone number.'; return; } location.href = `sms:${p}?&body=${encodeURIComponent($('#f-msg').value)}`; },
+    sendMail() { const e = $('#f-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(e)) { $('#ferr').textContent = 'Enter an email address.'; return; } location.href = `mailto:${encodeURIComponent(e).replace('%40', '@')}?subject=${encodeURIComponent('From Jensen Custom Construction')}&body=${encodeURIComponent($('#f-msg').value)}`; },
+    async grab(id, b) {
+      const l = [...document.querySelectorAll('#form input[name^="f-"]:checked')].map(x => x.name.slice(2)); if (!l.length) { $('#ferr').textContent = 'Tick the files to download.'; return; }
+      b.disabled = true; for (const f of l) { const a = document.createElement('a'); a.href = 'api.php?a=download&id=' + encodeURIComponent(f); a.download = ''; document.body.append(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 900)); } b.disabled = false;
+    },
+    async shareOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Turn off this link?'; return; } try { await call('share_off', { id }); toast('That link no longer works'); } catch (x) { toast(x.message); } loadSent(app.job()); },
     async fileDel(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete from Dropbox?'; return; } b.disabled = true; try { await call('file_delete', { id }); toast('Deleted. Dropbox keeps deleted files for a while.'); } catch (x) { toast(x.message); } load(app.job()); },
     async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); loadLinks(); } catch (x) { toast(x.message); } },
   };

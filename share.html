@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>From Jensen Custom Construction</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Overpass,"Segoe UI",Arial,sans-serif}main{max-width:760px;margin:auto;padding:20px 16px 60px;display:grid;gap:18px}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.2}h2{font-size:22px}section{background:var(--card);border-radius:12px;padding:clamp(16px,4vw,32px)}a{color:inherit}.soft{color:var(--soft)}.small{font-size:15px}
+.logo{width:190px;height:auto;display:block}.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-variant-numeric:tabular-nums}th,td{padding:9px 4px;border-top:1px solid var(--line);text-align:right;vertical-align:top}thead th{border:0;color:var(--soft)}th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}
+.total{font-size:26px;font-weight:800;text-align:right;margin-top:12px}.pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}.pics img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;background:var(--line)}
+ul{list-style:none;margin:8px 0 0;padding:0}li{border-top:1px solid var(--line);padding:11px 0;display:flex;gap:14px;justify-content:space-between;overflow-wrap:anywhere}
+button{font:inherit;font-weight:600;min-height:44px;padding:6px 16px;border:2px solid;border-radius:8px;background:none;color:inherit;cursor:pointer}
+.dark{display:none}@media screen and (prefers-color-scheme:dark){.dark{display:block}.light{display:none}}
+@media print{:root{color-scheme:light}body{background:#fff}.no{display:none!important}main{padding:0}section{padding:0;break-after:page}section:last-child{break-after:auto}}
+</style>
+</head>
+<body>
+<main id="m"><p>Opening…</p></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),t=location.hash.slice(1);
+const usd=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),d=s=>{const p=String(s||'').split('-').map(Number);return p.length===3?new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''};
+const line=l=>Math.round(l.qty*l.price*100)/100,url=(a,i)=>`api.php?a=${a}&t=${t}&i=${i}`;
+const logo='<img class="logo light" src="logo-full.webp" alt="Jensen Custom Construction LLC" width="760" height="485"><img class="logo dark no" src="logo-full-dark.webp" alt="" width="760" height="485">';
+const call='<p class="small">Questions? Call or text <a href="tel:5416194258">541-619-4258</a> or email <a href="mailto:jensencustomconstructionllc@gmail.com">jensencustomconstructionllc@gmail.com</a>.</p>';
+(async()=>{try{
+  const r=await fetch('api.php?a=shared',{method:'POST',headers:{'X-Job-Tracker':'1','Content-Type':'application/json'},body:JSON.stringify({t})}),j=await r.json();if(!r.ok)throw new Error(j.error);
+  const f=j.files.map((x,i)=>({...x,i})),pics=f.filter(x=>x.type==='photos'||/\.(jpe?g|png|heic|webp)$/i.test(x.name));
+  $('#m').innerHTML=`<div class="no">${logo}</div><div class="row no"><h1>${esc(j.name)}</h1>${j.quotes.length?'<button type="button" id="p">Print or save as PDF</button>':''}</div>`
+  +j.quotes.map(q=>`<section><div class="row"><h2>Quote ${esc(q.number)}</h2><span>${d(q.date)}</span></div><p style="margin-top:10px"><b>${esc(q.customer)}</b>${j.address?'<br>'+esc(j.address):''}</p><p style="margin-top:10px">${esc(q.title)}</p>
+   <table><thead><tr><th scope="col">Work</th><th scope="col">Quantity</th><th scope="col">Amount</th></tr></thead><tbody>${q.lines.map(l=>`<tr><td>${esc(l.desc)}</td><td>${l.qty.toLocaleString('en-US')} ${esc(l.unit)}</td><td>${usd(line(l))}</td></tr>`).join('')}</tbody></table>
+   <p class="total">Total ${usd(q.lines.reduce((s,l)=>s+line(l),0))}</p>${q.note?`<p class="pre">${esc(q.note)}</p>`:''}${q.terms?`<p class="pre soft">${esc(q.terms)}</p>`:''}<p class="soft small" style="margin-top:14px">Jensen Custom Construction LLC, Toledo, Oregon, 541-619-4258, CCB #201521</p></section>`).join('')
+  +(f.length?`<section class="no"><h2>Photos and files</h2>${pics.length?`<div class="pics">${pics.map(x=>`<a href="${url('sfile',x.i)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="${url('sthumb',x.i)}"></a>`).join('')}</div>`:''}<ul>${f.map(x=>`<li><a href="${url('sfile',x.i)}" target="_blank" rel="noopener">${esc(x.name)}</a><a href="${url('sdownload',x.i)}" download>Download</a></li>`).join('')}</ul></section>`:'')
+  +`<div class="no">${call}</div>`;
+  if($('#p'))$('#p').onclick=()=>print();
+}catch(e){$('#m').innerHTML=logo+`<section><h1>This link did not open</h1><p style="margin-top:8px">${esc(e.message&&!/fetch|JSON/i.test(e.message)?e.message:'Check your connection and try again.')}</p></section>${call}`}})();
+</script>
+</body>
+</html>

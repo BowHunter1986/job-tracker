@@ -56,7 +56,7 @@ class Dbx(http.server.BaseHTTPRequestHandler):
             p = full(a['path']); e = BOX.get((p or '').lower())
             if not e: return nf()
             if k.endswith('delete_v2'): del BOX[p.lower()]
-            return self.out(200, {'metadata': pub(e), 'link': f'http://127.0.0.1:{DP}/dl/{e["name"]}'} if 'link' in k else pub(e))
+            return self.out(200, {'metadata': pub(e), 'link': f'http://127.0.0.1:{DP}/dl/{urllib.parse.quote(e["name"])}'} if 'link' in k else pub(e))
         if k == 'files/list_folder':
             p = full(a['path']).lower(); return self.out(200, {'entries': [pub(e) for q, e in BOX.items() if q.startswith(p + '/')], 'cursor': 'c', 'has_more': False})
         if k == 'files/upload_session/start': s = nid(); SES[s] = b''; return self.out(200, {'session_id': s})
@@ -170,6 +170,16 @@ try:
     ok('one invoice only, linked to the estimate', len(iv) == 1 and iv[0]['LinkedTxn'][0]['TxnId'] == '900')
     b = boss('user_save', {'id': cid, 'name': 'crew', 'email': 'crew@x.co', 'on': False, 'jobs': []}); ok('turning off a sign-in ends it', crew('pull')[0] == 401 and C()('login', {'email': 'crew@x.co', 'password': PW})[0] == 403)
     bk = [e for e in BOX.values() if 'backups' in e['path_lower'] and e['.tag'] == 'file']
+    qx = [d['id'] for d in boss('pull')[1]['docs']['quotes'] if d['data']['jobId'] == 'j1'][:1]; fx = [f['id'] for f in boss('files', {'job': 'j1'})[1]]
+    s, sh = boss('share_make', {'job': 'j1', 'files': fx[:1], 'quotes': qx}); tk = sh['token']; body = json.dumps(anon('shared', {'t': tk})[1])
+    ok('a customer link opens what was picked, with no private notes or ids', s == 200 and 'secret note' not in body and fx[0] not in body and 'email' not in json.loads(body)['quotes'][0], body)
+    def get(path):
+        try: r = urllib.request.urlopen(BASE + path); return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e: return e.code, b'', {}
+    g1 = get(f'api.php?a=sdownload&t={tk}&i=0'); ok('and its files download under their own names', g1[0] == 200 and g1[1].startswith(b'FILE:') and 'attachment' in g1[2]['Content-Disposition'], g1)
+    ok('a customer link reaches nothing else', get(f'api.php?a=sfile&t={tk}&i=1')[0] == 404 and get('api.php?a=sfile&t=' + 'a' * 40 + '&i=0')[0] == 404 and get('api.php?a=file&id=' + fx[0])[0] == 401 and anon('shared', {'t': 'x'})[0] == 404)
+    ok('crew cannot make links, and picks must be in the project', crew('share_make', {'job': 'j1', 'files': fx[:1]})[0] in (401, 403, 404) and boss('share_make', {'job': 'j2', 'files': fx[:1]})[0] == 404)
+    ls = boss('shares', {'job': 'j1'})[1]; ok('links can be turned off', len(ls) == 1 and ls[0]['opened'] and boss('share_off', {'id': ls[0]['id']})[0] == 200 and anon('shared', {'t': tk})[0] == 404, ls)
     lim = C(); codes = [lim('login', {'email': 'boss@x.co', 'password': 'nope'})[0] for _ in range(10)]; ok('password guessing is stopped', codes[-1] == 429)
     import glob, sqlite3; f = glob.glob(tmp + '/backups/*.sqlite')[0]; raw = sqlite3.connect(f); ok('daily backup holds no sign-ins or keys', raw.execute('select count(*) from docs').fetchone()[0] > 0 and raw.execute("select count(*) from sessions").fetchone()[0] == 0 and raw.execute("select count(*) from users where hash is not null").fetchone()[0] == 0 and raw.execute("select count(*) from settings where k like 'dbx_%' or k like 'qb_%' or k like 'ai_%'").fetchone()[0] == 0)
     with sync_playwright() as p:                   # the real page, on a phone-sized screen
@@ -197,6 +207,15 @@ try:
         g.click('nav a[href="#equipment"]'); g.wait_for_selector('.mach'); ok('page: job hours count toward service', 'About 103 hours' in g.inner_text('.mach') and 'Service due' in g.inner_text('.mach') and g.inner_text('nav .cnt') == '1', g.inner_text('.mach')); W.append(wide()); g.set_viewport_size({'width': 375, 'height': 760}); g.screenshot(path=f'{SHOTS}/gear.png')
         g.click('.mach'); g.click('.acts [data-act=service]'); g.fill('#f-note', 'Changed oil <b>15W-40</b>'); g.fill('#f-meter', '103'); g.fill('#f-cost', '88.5'); g.fill('#f-nextMeter', '353'); g.screenshot(path=f'{SHOTS}/service.png'); g.click('#fsave'); g.wait_for_selector('main >> text=250 left'); ok('page: logging service clears the warning', g.locator('nav .cnt').count() == 0 and '$163.50 spent' in g.inner_text('main') and '<b>15W-40</b>' in g.inner_text('main')); W.append(wide()); g.screenshot(path=f'{SHOTS}/machine.png', full_page=True)
         g.set_viewport_size({'width': 320, 'height': 700}); W.append(wide()); g.screenshot(path=f'{SHOTS}/small.png'); g.set_viewport_size({'width': 375, 'height': 1500}); g.click('nav a[href="#people"]')
+        g.click('[data-act=importCsv]'); f1 = {'name': 'list.csv', 'mimeType': 'text/csv', 'buffer': 'Machine,Serial Number,unit,Cost per hour,Description\r\nLoader,SN1,hours,,"Big, ""red"" one"\r\nDump truck,VIN9,miles,"$1,020.50",\r\nBad one,,furlongs,,\r\n'.encode()}
+        g.set_input_files('#f-csv', f1); g.wait_for_selector('#iout >> text=1 new'); t1 = g.inner_text('#iout'); ok('page: import says what it will do', '1 already here, will be updated' in t1 and 'Row 4: unit needs' in t1, t1); W.append(wide()); g.set_viewport_size({'width': 375, 'height': 760}); g.screenshot(path=f'{SHOTS}/import.png'); g.click('#fsave'); g.wait_for_selector('text=Imported 2')
+        m2 = {d['data']['name']: d['data'] for d in boss('pull')[1]['docs']['machines']}; ok('page: import adds and updates', m2['Dump truck']['rate'] == 1020.5 and m2['Loader']['serial'] == 'SN1' and m2['Loader']['details'] == 'Big, "red" one' and m2['Loader']['rate'] == 30, m2)
+        g.set_viewport_size({'width': 375, 'height': 1500})
+        with g.expect_download() as dd: g.click('[data-act=csv][data-id=machines]')
+        g.wait_for_timeout(300); g.click('[data-act=importCsv]'); g.set_input_files('#f-csv', {'name': 'x.csv', 'mimeType': 'text/csv', 'buffer': open(dd.value.path(), 'rb').read()}); g.wait_for_selector('#iout >> text=2 already here and the same'); ok('page: an export comes back in with no changes', 'new' not in g.inner_text('#iout')); g.click('[data-act=close]')
+        g.click('nav a[href="#jobs"]'); g.click('.job >> text=North slab'); g.set_viewport_size({'width': 375, 'height': 760}); g.click('main [data-act=send]'); g.wait_for_selector('#form >> text=Send to customer'); g.locator('#form input[name^="q-"]').last.check(); g.locator('#form input[name^="f-"]').first.check(); W.append(wide()); g.screenshot(path=f'{SHOTS}/send.png'); g.click('#fsave'); g.wait_for_selector('#form >> text=Send it'); g.screenshot(path=f'{SHOTS}/sendto.png'); msg = g.input_value('#f-msg'); ok('page: the message holds a customer link', '/share.html#' in msg, msg)
+        c2 = br.new_context(viewport={'width': 375, 'height': 760}).new_page(); c2.on('pageerror', lambda e: errs.append(str(e))); c2.goto(msg.split(': ')[-1]); c2.wait_for_selector('h1 >> text=North slab'); ok('page: the customer sees the quote and photo, not code', '<b>Flatwork</b>' in c2.inner_text('main') and '$7,200.00' in c2.inner_text('main') and c2.locator('.pics img').count() == 1, c2.inner_text('main')); W.append(c2.evaluate('document.documentElement.scrollWidth-innerWidth')); c2.screenshot(path=f'{SHOTS}/customer.png', full_page=True)
+        g.click('[data-act=close]'); g.click('[data-tab=files]'); g.wait_for_selector('text=Customer links'); g.set_viewport_size({'width': 375, 'height': 1500}); g.click('nav a[href="#people"]')
         boss('claude_key', {'key': ''}); g.reload(); g.wait_for_selector('.conn >> text=Not connected'); g.locator('section', has=g.locator('.conns')).screenshot(path=f'{SHOTS}/connoff.png')
         ok('page: fits a phone', set(W) == {0}, W); ok('page: no errors', errs == [], errs); print('screens in', SHOTS)
 finally: php.terminate()
