@@ -11,7 +11,9 @@ with sync_playwright() as p:
   errs=[];g.on('pageerror',lambda e:errs.append(str(e)));g.on('console',lambda m:errs.append(m.text) if m.type=='error' and 'ERR_' not in m.text else None)
   g.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file') else r.abort())
   g.add_init_script(STUB);g.goto('file://'+ROOT+'/index.html');g.wait_for_timeout(200)
-  wide=lambda t:print(t,'overflow',g.evaluate('document.documentElement.scrollWidth-innerWidth'))
+  def same(what,got,want):
+    print(what,got);assert got==want,f'{what}: got {got}, want {want}'
+  wide=lambda t:same(t+' overflow',g.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
   save=lambda:(g.click('#fsave'),g.wait_for_timeout(60))
   def person(n,r):
     g.click('[data-act=person].go');g.fill('#f-name',n);g.fill('#f-rate',r);save()
@@ -26,11 +28,11 @@ with sync_playwright() as p:
     if not bill:g.uncheck('#f-billIn')
     save()
   cost('6480','5381',False);cost('1200','5383',True)
-  print('left',g.inner_text('.big'),'expect $7,400')
+  same('left',g.inner_text('.big'),'$7,400')
   g.click('main [data-act=extra]');g.fill('#f-desc','Longer walk.');g.fill('#f-amount','1000');save()
   print('waiting left',g.inner_text('.big'));g.click('[data-act=ask]');print(g.input_value('#f-msg'));g.click('[data-act=close]')
   g.click('[data-act=extraEdit]');g.select_option('#f-status','approved');save();print('err:',g.inner_text('#ferr'));g.fill('#f-how','Pat, text');save()
-  print('approved left',g.inner_text('.big'),'expect $8,400');wide('job');g.screenshot(path='/tmp/job.png',full_page=True)
+  same('approved left',g.inner_text('.big'),'$8,400');wide('job');g.screenshot(path='/tmp/job.png',full_page=True)
   g.locator('[data-act=costEdit]').first.click();g.click('[data-act=del]');g.wait_for_timeout(60);x=g.inner_text('.big');g.click('#toast button');g.wait_for_timeout(60);print('del/undo',x,g.inner_text('.big'))
   g.click('.go[data-act=log]');print('had',g.locator('[data-had]').all_inner_texts());g.click('[data-act=close]')
   g.click('a[href="#hours"]');wide('hours');print(g.inner_text('tbody').replace('\n',' | '));g.screenshot(path='/tmp/hours.png',full_page=True)
@@ -38,4 +40,5 @@ with sync_playwright() as p:
   for k in range(4):g.locator('[data-act=csv]').nth(k).click()
   g.wait_for_timeout(50);print(g.evaluate('saved[0].data'))
   g.click('a[href="#jobs"]');wide('jobs');g.emulate_media(color_scheme='dark');g.screenshot(path='/tmp/jobs.png',full_page=True)
-  g.click('.job');print('greg costed',g.inner_text('.big'),'expect $6,400');g.click('[data-act=job]');g.click('[data-act=del]');print(g.inner_text('[data-act=del]'));g.click('[data-act=del]');g.wait_for_timeout(80);print('after',g.evaluate('Object.fromEntries(Object.entries(S).map(([k,v])=>[k,Object.keys(v).length]))'));print('errs',errs)
+  g.click('.job');same('greg costed',g.inner_text('.big'),'$6,400');g.click('[data-act=job]');g.click('[data-act=del]');print(g.inner_text('[data-act=del]'));g.click('[data-act=del]');g.wait_for_timeout(80);print('after',g.evaluate('Object.fromEntries(Object.entries(S).map(([k,v])=>[k,Object.keys(v).length]))'));same('page errors',errs,[])
+  h=c.browser.new_page();h.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file') else r.abort());h.goto('file://'+ROOT+'/index.html');h.wait_for_timeout(200);same('without a database',h.inner_text('#view h2'),'Not ready at this address yet')

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Jensen job tracker</title>
 <meta name="claude:search" content="A job tracking app for a concrete and building contractor. Log daily crew hours by job, enter costs, compare estimate with actual, track extras and customer approval, and see what is left on each job. Bright orange road-sign look, made for a phone. Also called a job costing app, time sheet or change order log.">
+<meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
@@ -277,7 +278,7 @@ async function start(d){
   window.claude?.hot?.snapshot?.(()=>cur?{kind:cur.kind,id:cur.id,s:cur.s,v:vals(),week}:{week});
   const stop=setTimeout(()=>{$('#note').textContent=ready?'This may be out of date. Check your signal.':'Cannot reach your saved jobs yet. Still trying.'},10000);
   try{db=await window.claude?.use('db')}catch{}
-  if(!db){clearTimeout(stop);$('#note').textContent='';$('#view').innerHTML='<div class="card"><h2>Sign in to see your jobs</h2><p>Open this page while signed in to Claude, with an account it is shared with.</p></div>';return}
+  if(!db){clearTimeout(stop);$('#note').textContent='';$('#view').innerHTML=!window.claude?'<div class="card"><h2>Not ready at this address yet</h2><p>Sign-in and saved jobs are still being built here. For now, open the job tracker from Claude.</p></div>':'<div class="card"><h2>Sign in to see your jobs</h2><p>Open this page while signed in to Claude, with an account it is shared with.</p></div>';return}
   window.claude.use('downloads').then(x=>{dl=x;draw()}).catch(()=>{});
   const got=new Set(),live=new Set();
   for(const k of Object.keys(D))db.collection(k).onSnapshot(s=>{

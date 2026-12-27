@@ -62,8 +62,10 @@ It should also be:
 
 Version 1 gets its sign-in and saved data from Claude. On Hostinger the app needs its own. The screens and the math can stay mostly as they are.
 
-- [ ] Turn on the hosting plan: Hostinger Premium, shared with the company website
-- [ ] Pick a separate web address for the app, such as a subdomain
+- [x] Hosting plan: Hostinger, shared with the company website
+- [x] Web address: https://tracker.jensencustomconstruction.com
+- [x] Automatic updates: every push to `main` goes to that address
+- [x] Automatic tests on every push and pull request
 - [ ] Server code between the page and the data. Proposed: Node.js, which Hostinger web plans run
 - [ ] Database for jobs, people, hours, costs and extras. Proposed: MySQL, included with Hostinger
 - [ ] Sign-in for each person. No public sign-up. The server checks the sign-in on every read and save, not only the page
@@ -71,9 +73,8 @@ Version 1 gets its sign-in and saved data from Claude. On Hostinger the app need
 - [ ] Decide who may see pay rates and profit
 - [ ] Daily database backup, with one test restore
 - [ ] Move the saved version 1 data over, then check that the totals match
-- [ ] Automatic updates from this repository, after the owner approves a change
 
-Database passwords and keys go in Hostinger's settings, never in this repository. Do not put `index.html` on a public site as it is: it will only show a sign-in message, because its data is in Claude.
+Database passwords and keys go in Hostinger's settings, never in this repository. The Hostinger address shows a "not ready" message until the sign-in and database are built. The working app is still in Claude.
 
 Open question: move first, or try version 1 on a real job while the Hostinger version is built?
 
@@ -101,7 +102,7 @@ Not in order, and not promised. The trial job decides what comes first.
 
 - Needs an internet connection to save.
 - Until the move to Hostinger, each user needs a Claude sign-in and an invitation to the app.
-- Until the move, pushing to this repository does not update the live app. The owner reviews the change, then updates the app through Claude.
+- A push to `main` updates the Hostinger address right away, even if the tests fail. The working app in Claude is updated separately, through Claude.
 
 ## What success looks like
 
@@ -109,7 +110,7 @@ Three finished jobs, each showing the estimate, the actual cost, the biggest mis
 
 ## Working on the code
 
-1. Make a branch and open a pull request that says what changed and why.
+1. Make a branch and open a pull request that says what changed and why. Merge it only after the tests pass, because `main` goes live by itself.
 2. Run `python3 tests/test_app.py`. It uses made-up data and checks the math and the phone layout.
 3. Version 1 is one file with no build step. The Hostinger version will add server code, so agree on its layout before starting.
 4. Keep saved data working: do not rename collections or fields without a plan to convert what is already saved.
