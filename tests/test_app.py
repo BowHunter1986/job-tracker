@@ -30,7 +30,7 @@ with sync_playwright() as p:
   save();print('log',repr(g.inner_text('#toast')));same('sound after saving',g.evaluate('jtPlayed.at(-1)'),'chime')
   g.click('[data-tab=time]');same('one form makes the log too',g.evaluate('Object.values(S.logs)[0].work'),'Set <b>forms</b>');g.click('[data-act=dayOpen]');t=g.inner_text('.sheet');same('day report',['Set <b>forms</b>' in t,'20 hours' in t],[True,True]);wide('report');g.screenshot(path='/tmp/report.png',full_page=True);g.click('#pg a');g.click('[data-tab=over]')
   def cost(a,cat,bill):
-    g.click('.acts [data-act=add]');g.click('.grid2 [data-act=cost]');g.fill('#f-amount',a);g.select_option('#f-cat',cat)
+    g.click('.acts [data-act=cost]');g.fill('#f-amount',a);g.select_option('#f-cat',cat)
     if not bill:g.uncheck('#f-billIn')
     save()
   cost('6480','5381',False);cost('1200','5383',True)
@@ -54,7 +54,7 @@ with sync_playwright() as p:
   nx=lambda:g.locator('.next b').inner_text();same('next step',nx(),'Dig');g.click('[data-act=stepDone]');g.wait_for_timeout(80);same('then the next one',nx(),'Pour <b>it</b>');g.click('#toast button');g.wait_for_timeout(80);same('undo a step',[nx(),g.evaluate('jtPlayed.at(-1)')],['Dig','whoosh'])
   for k in range(3):g.click('[data-act=stepDone]');g.wait_for_timeout(80)
   same('last step celebrates',[g.evaluate('jtPlayed.at(-1)'),nx()],['finish','All steps are done. Finish the job']);wide('next step');g.click('[data-act=jobStat]');g.wait_for_timeout(80);same('job finished',g.locator('main .tag').first.inner_text(),'Finished')
-  g.click('[data-act=job]');g.click('[data-act=del]');g.click('[data-act=del]');g.wait_for_timeout(80);go('jobs');g.click('.job')
+  g.click('[data-act=jobDel]');g.click('#fsave');g.wait_for_timeout(80);go('jobs');g.click('.job')
   # typing is not lost by a stray press, or by the phone closing the page
   g.click('[data-tab=money]');g.click('[data-act=payment]');g.fill('#f-note','Check 88');g.click('#form [data-act=close]');same('a second press is needed',[g.evaluate("document.querySelector('#dlg').open"),g.inner_text('#form [data-act=close]')],[True,'Throw it away?']);g.wait_for_timeout(500);d=g.evaluate("JSON.parse(localStorage.getItem('jt-draft')).v.note");same('kept on the device',d,'Check 88')
   g.evaluate("location.hash='jobs'");g.wait_for_timeout(80);same('offered again',g.locator('[data-act=draftOpen]').count(),1);wide('draft');g.click('[data-act=draftOpen]');same('comes back',g.input_value('#f-note'),'Check 88');shut();same('gone once thrown away',g.evaluate("localStorage.getItem('jt-draft')"),None);go('jobs');g.click('.job');g.click('[data-tab=money]')
@@ -67,5 +67,5 @@ with sync_playwright() as p:
   for k in range(4):g.locator('[data-act=csv]').nth(k).click()
   g.wait_for_timeout(50);print(g.evaluate('saved[0].data'))
   go('jobs');wide('jobs');g.emulate_media(color_scheme='dark');g.screenshot(path='/tmp/jobs.png',full_page=True)
-  g.click('.job');same('greg costed',g.inner_text('.big'),'$6,400');g.click('[data-act=job]');g.click('[data-act=del]');print(g.inner_text('[data-act=del]'));g.click('[data-act=del]');g.wait_for_timeout(80);print('after',g.evaluate('Object.fromEntries(Object.entries(S).map(([k,v])=>[k,Object.keys(v).length]))'));same('page errors',errs,[])
+  g.click('.job');same('greg costed',g.inner_text('.big'),'$6,400');g.click('[data-act=job]');g.click('[data-act=del]');print(g.inner_text('#form'));g.screenshot(path='/tmp/del.png');g.click('#fsave');g.wait_for_timeout(80);print('after',g.evaluate('Object.fromEntries(Object.entries(S).map(([k,v])=>[k,Object.keys(v).length]))'));same('page errors',errs,[])
   h=c.browser.new_page();h.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file') else r.abort());h.goto('file://'+ROOT+'/index.html');h.wait_for_timeout(200);same('without a database',h.inner_text('#view h2'),'The job tracker did not load')

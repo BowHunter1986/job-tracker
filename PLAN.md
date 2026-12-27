@@ -13,7 +13,7 @@ One place to run every job, so the owner can see what a job really cost against 
 - [x] Jobs, details, permits with a copy attached, and checklists with who ticked what
 - [x] Man hours and equipment hours, with cost and charge rates, and a total to invoice from
 - [x] Costs with a photo of the receipt, estimate next to actual, and extras with customer approval
-- [x] Quotes with a price list, a concrete calculator, and a printable page
+- [x] Quotes with a price list (kept in Settings), a concrete calculator, and a printable page
 - [x] Works with no signal: entries wait on the phone and send later. Photos and files wait too
 - [x] Can be added to a phone's home screen like an app
 - [x] The phone menu is Jobs, Quotes, Calendar and More. Equipment, Time sheet and Settings are under More. On a wide screen Equipment is in the bar and the rest is under the initials. Each job in progress has Log work and Log expense on its card
