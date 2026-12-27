@@ -71,3 +71,11 @@ Taken from the company logo. Orange is an accent only: the main buttons and mone
 ## Finding your way around
 
 The open tab is filled in. Each section has its own color (Jobs blue, Time olive, Quotes plum, More gray), and the bar under the logo and the page title match it. Orange is kept for the main action buttons. The idea of colored, filled tabs with counts comes from TDC Supply Room.
+
+## Equipment
+
+The equipment list is kept on the More page. The Equipment tab shows each machine's hours or miles, what service is due, and its history. Machine hours are logged on a job with the crew's hours, and they count toward the next service from the last meter reading. Anyone signed in can log service. Only people who can see money see or enter the cost.
+
+## Connections
+
+Each connection on the More page has a box: green when the last test worked, red when it did not, plain when it is not connected. Test really uses the service: Dropbox saves and removes a small file, Claude answers one word, QuickBooks reads the company name. A new connection tests itself once.

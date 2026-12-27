@@ -10,7 +10,7 @@
 <script>if(!window.claude)try{const t=localStorage.getItem("jt-look");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40);--sign:#ff9f45;--deep:#f26a1b;--fill:light-dark(#fff,#141414);--sec:var(--jobs);--jobs:light-dark(#24477f,#8fb0ea);--time:light-dark(#4c5a2c,#adc07c);--quotes:light-dark(#6b3a78,#d0a4dd);--more:light-dark(#46575b,#a3b6bb);--slab:light-dark(#c3c7c9,#5d6163);--bad:light-dark(#b00020,#ff9a9a);--speck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cg fill='%23000' fill-opacity='.2'%3E%3Ccircle cx='7' cy='6' r='1.2'/%3E%3Ccircle cx='24' cy='15' r='1.6'/%3E%3Ccircle cx='41' cy='5' r='1'/%3E%3Ccircle cx='53' cy='18' r='1.3'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Ccircle cx='15' cy='19' r='1'/%3E%3Ccircle cx='33' cy='9' r='1.1'/%3E%3Ccircle cx='48' cy='11' r='.8'/%3E%3C/g%3E%3C/svg%3E")}
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40);--sign:#ff9f45;--deep:#f26a1b;--fill:light-dark(#fff,#141414);--sec:var(--jobs);--jobs:light-dark(#24477f,#8fb0ea);--time:light-dark(#4c5a2c,#adc07c);--quotes:light-dark(#6b3a78,#d0a4dd);--gear:light-dark(#0f6360,#7ccac3);--more:light-dark(#46575b,#a3b6bb);--ok:light-dark(#176a31,#7fd89a);--okbg:light-dark(#e2f4e7,#17301e);--nobg:light-dark(#fdeaec,#3a1f21);--slab:light-dark(#c3c7c9,#5d6163);--bad:light-dark(#b00020,#ff9a9a);--speck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cg fill='%23000' fill-opacity='.2'%3E%3Ccircle cx='7' cy='6' r='1.2'/%3E%3Ccircle cx='24' cy='15' r='1.6'/%3E%3Ccircle cx='41' cy='5' r='1'/%3E%3Ccircle cx='53' cy='18' r='1.3'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Ccircle cx='15' cy='19' r='1'/%3E%3Ccircle cx='33' cy='9' r='1.1'/%3E%3Ccircle cx='48' cy='11' r='.8'/%3E%3C/g%3E%3C/svg%3E")}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",Arial,sans-serif;overflow-x:clip}
@@ -35,7 +35,7 @@ header{position:relative;background:var(--card);margin-bottom:12px}header::after
 .logo{display:block;height:52px;width:auto}#look{border-color:var(--line);font-size:15px}
 header{padding-top:env(safe-area-inset-top,0px)}header>div{max-width:1000px;margin:auto;padding:14px 16px 0}
 /* Each section has its own color: the open tab is filled with it, and the bar and page title match */
-body[data-sec=hours]{--sec:var(--time)}body[data-sec=quotes]{--sec:var(--quotes)}body[data-sec=people]{--sec:var(--more)}
+body[data-sec=hours]{--sec:var(--time)}body[data-sec=quotes]{--sec:var(--quotes)}body[data-sec=equipment]{--sec:var(--gear)}body[data-sec=people]{--sec:var(--more)}
 .ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ttl{display:flex;gap:10px;align-items:center;color:var(--sec);font-size:32px;margin-bottom:-8px}.ttl .ic{width:28px;height:28px}
 nav{display:flex;gap:6px;margin-top:12px;padding-bottom:8px}
@@ -46,13 +46,13 @@ nav[hidden]{display:none}
 /* On a phone the menu sits at the bottom, in reach of a thumb */
 @media(max-width:700px){header>div{padding-block:10px 8px}.logo{height:42px}
 nav{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;background:var(--card);padding:5px 5px calc(5px + env(safe-area-inset-bottom,0px));gap:4px;border-top:1px solid var(--line);align-items:stretch}
-nav a,nav button{flex:1;flex-direction:column;justify-content:center;gap:1px;padding:4px 2px;min-height:54px;font-size:14px;line-height:1.2}nav button{margin:0}
+nav a,nav button{position:relative;flex:1 1 auto;flex-direction:column;justify-content:center;gap:1px;padding:4px 2px;min-height:54px;font-size:13px;line-height:1.2}nav button{margin:0}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(74px + env(safe-area-inset-bottom,0px))!important}}
 #note{background:var(--ink);color:var(--bg);padding:10px 16px;text-align:center}
 #note:empty{display:none}
 </style>
 <header><div><div class="row sp"><h1><img class="logo" src="logo.webp" alt="Jensen job tracker" width="560" height="224"></h1><button type="button" id="look" hidden></button></div>
-<nav aria-label="Main"><a href="#jobs" data-ic="jobs">Jobs</a><a href="#hours" data-ic="time">Time</a><button type="button" data-act="add" data-ic="add">Add</button><a href="#quotes" class="m" data-ic="quotes">Quotes</a><a href="#people" data-ic="more">More</a></nav></div></header>
+<nav aria-label="Main"><a href="#jobs" data-ic="jobs">Jobs</a><a href="#hours" data-ic="time">Time</a><button type="button" data-act="add" data-ic="add">Add</button><a href="#quotes" class="m" data-ic="quotes">Quotes</a><a href="#equipment" data-ic="gear">Equipment</a><a href="#people" data-ic="more">More</a></nav></div></header>
 <div id="note" role="status"></div>
 <style>
 .job{display:block;width:100%;text-align:left;border:0;padding:18px;font-weight:400;background:var(--card);border-radius:12px}
@@ -71,7 +71,10 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:c
 .tabs{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0;margin:-8px 0}
 .tabs>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .tabs button{display:flex;gap:8px;align-items:center;justify-content:center;border:0;padding:4px;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--sec);color:var(--fill);font-weight:800}
-.cnt{min-width:22px;padding:0 6px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:800;line-height:22px;text-align:center}.tabs [aria-selected=true] .cnt{background:var(--fill);color:var(--sec)}
+.cnt{min-width:22px;padding:0 6px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:800;line-height:22px;text-align:center}.tabs [aria-selected=true] .cnt,nav [aria-current] .cnt{background:var(--fill);color:var(--sec)}
+.conns{display:grid;gap:12px;margin-top:12px}.conn{display:grid;gap:8px;border:2px solid var(--line);border-radius:10px;padding:14px}.conn.ok{border-color:var(--ok);background:var(--okbg)}.conn.no{border-color:var(--bad);background:var(--nobg)}
+.mach{display:block;width:100%;text-align:left;border:0;border-left:6px solid var(--line);font-weight:400;background:var(--card);border-radius:12px;padding:16px}.mach+.mach{margin-top:12px}.mach.over{border-color:var(--bad)}.mach.soon{border-color:var(--sign)}.tag.over{border-color:var(--bad);color:var(--bad)}.tag.soon{border-color:var(--sign)}
+.stat{display:flex;gap:6px;align-items:center;color:var(--soft)}.ok .stat{color:var(--ok)}.no .stat{color:var(--bad)}
 .stack{display:grid;gap:18px}
 @media(max-width:700px){.stack{gap:12px}.acts{flex-wrap:nowrap;gap:8px}.acts button{flex:1 1 auto;padding:4px 8px;font-size:15px}.tabs button{position:relative;flex-direction:column;gap:1px;min-height:52px;padding:4px 0;font-size:13px;line-height:1.2}.tabs button[aria-selected=true]{font-weight:600}.cnt{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;padding:0 4px;font-size:12px;line-height:18px}}.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border:2px solid var(--ink);border-radius:8px;font-weight:600;text-decoration:none}
 .pick label{position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--slab)}.pick input{position:absolute;left:6px;top:6px;margin:0;width:28px;height:28px}
@@ -115,12 +118,12 @@ const mem={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v
 // Number = QuickBooks category
 const CATS=[['5381','Ready-mix concrete'],['5382','Rock and base'],['5383','Lumber, forms and rebar'],['5384','Other materials'],['5390','Concrete pumping'],['5391','Equipment rental'],['5371','Subcontractors'],['5392','Hauling, dump and other'],['5393','Permits and plans']];
 const catName=k=>(CATS.find(c=>c[0]===k)||[0,'Other'])[1];
-const IC={jobs:'M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6',time:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',add:'M12 5v14M5 12h14',quotes:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',more:'M4 6h16M4 12h16M4 18h16',over:'M4 20V10M10 20V4M16 20v-7M22 20H2',list:'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h8M13 17h8',money:'M12 3v18M17 7c-1-1.500-3-2-5-2-6 0-6 6.500 0 7s6 7 0 7c-2 0-4-.5-5-2',files:'M3 6h6l2 3h10v11H3z'};
+const IC={jobs:'M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6',time:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',add:'M12 5v14M5 12h14',quotes:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',gear:'M2 16h11V9H7l-2 4H2zM13 12h3l5-7M21 5v6l-3 2M4 20h9a2 2 0 0 0 0-4H4a2 2 0 0 0 0 4',more:'M4 6h16M4 12h16M4 18h16',over:'M4 20V10M10 20V4M16 20v-7M22 20H2',list:'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h8M13 17h8',money:'M12 3v18M17 7c-1-1.500-3-2-5-2-6 0-6 6.500 0 7s6 7 0 7c-2 0-4-.5-5-2',files:'M3 6h6l2 3h10v11H3z'};
 const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 document.querySelectorAll('nav [data-ic]').forEach(a=>a.insertAdjacentHTML('afterbegin',ic(a.dataset.ic)));
 const STAT=['Bid','Scheduled','In progress','Finished','Lost'];
 const XS={waiting:'Waiting for a yes',approved:'Approved, not billed',billed:'Billed',declined:'Declined'};
-const D={jobs:[],people:[],machines:[],hours:[],equip:[],costs:[],extras:[],checks:[],permits:[],quotes:[],prices:[],studies:[]};
+const D={jobs:[],people:[],machines:[],hours:[],equip:[],costs:[],extras:[],checks:[],permits:[],quotes:[],prices:[],studies:[],service:[]};
 const QS=['Draft','Sent','Accepted','Declined'];
 const CO={name:'Jensen Custom Construction LLC',line:'Toledo, Oregon · 541-619-4258'};
 let tab='over',find='';
@@ -253,14 +256,42 @@ function vHours(){
   ${(q=>q.length?`<section class="card"><h2>Equipment this week</h2>${hoursList(q,true,'equipEdit')}</section>`:'')(D.equip.filter(e=>w.includes(e.date)).sort((a,b)=>b.date.localeCompare(a.date)))}`;
 }
 const sorted=k=>[...D[k]].sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompare(b.name));
-const rates=(k,act)=>D[k].length?`<ul class="list">${sorted(k).map(p=>`<li><div>${esc(p.name)}<br><span class="small soft">${p.rate==null?'No cost set':'Costs '+usd(N(p.rate))}, ${p.bill==null?'no charge set':'charged at '+usd(N(p.bill))}${p.active===false?', not on the hours list':''}</span></div>${btn(act,'Edit',p.id,'link')}</li>`).join('')}</ul>`:'';
+const rates=(k,act)=>D[k].length?`<ul class="list">${sorted(k).map(p=>`<li><div>${esc(p.name)}<br><span class="small soft">${p.rate==null?'No cost set':'Costs '+usd(N(p.rate))}, ${p.bill==null?'no charge set':'charged at '+usd(N(p.bill))}${p.gone?', sold or gone':p.active===false?', not on the hours list':''}</span></div>${btn(act,'Edit',p.id,'link')}</li>`).join('')}</ul>`:'';
+// Equipment: the last meter reading plus the job hours logged since then says when service is due.
+const KINDS=['Oil and filter','Grease','Other filters','Tires or tracks','Repair','Inspection','Other'],READ='Meter reading';
+const unit=m=>m.unit==='miles'?'miles':'hours',fleet=()=>sorted('machines').filter(m=>!m.gone);
+const served=id=>D.service.filter(s=>s.machineId===id).sort((a,b)=>b.date.localeCompare(a.date)||N(b.meter)-N(a.meter));
+function gear(m){
+  const S=served(m.id),last=S.find(s=>s.meter!=null),since=!last||unit(m)==='miles'?0:owner()?D.equip.filter(e=>e.personId===m.id&&e.date>last.date).reduce((t,e)=>t+N(e.hours),0):N(m.since);
+  const now=last?N(last.meter)+since:null,today=iso(new Date()),soonDay=iso(new Date(Date.now()+14*864e5)),near=unit(m)==='miles'?500:25,seen=new Set(),due=[];
+  for(const s of S){if(s.kind===READ||seen.has(s.kind))continue;seen.add(s.kind);if(s.nextMeter==null&&!s.nextDate)continue;
+    const left=s.nextMeter!=null&&now!=null?N(s.nextMeter)-now:null,over=left!=null&&left<=0||s.nextDate&&s.nextDate<=today,soon=!over&&(left!=null&&left<=near||s.nextDate&&s.nextDate<=soonDay);
+    due.push({id:s.id,kind:s.kind,at:over?2:soon?1:0,when:[s.nextMeter!=null&&`at ${hrs(N(s.nextMeter))} ${unit(m)}`+(left==null?'':left>0?`, ${hrs(left)} left`:`, ${hrs(-left)} past`),s.nextDate&&`by ${nice(s.nextDate)}`].filter(Boolean).join(' or ')})}
+  due.sort((a,b)=>b.at-a.at);return{S,last,now,since,due,at:Math.max(0,...due.map(d=>d.at))};
+}
+const DUE=[['','Up to date'],['soon','Due soon'],['over','Service due']],dueTag=(g)=>g.due.length?`<span class="tag ${DUE[g.at][0]}">${DUE[g.at][1]}</span>`:'';
+const meterLine=(m,g)=>g.now==null?'No meter reading yet':`${g.since?'About ':''}${hrs(g.now)} ${unit(m)}`;
+function vGear(){
+  const f=fleet().map(m=>[m,gear(m)]).sort((a,b)=>b[1].at-a[1].at);
+  return `${f.length?`<div class="row">${btn('service','Log service','','go')}${btn('reading','Meter reading')}</div>`:''}<section>${f.map(([m,g])=>`<button type="button" class="mach ${DUE[g.at][0]}" data-act="gearOpen" data-id="${esc(m.id)}"><span class="row sp"><h2>${esc(m.name)}</h2>${dueTag(g)}</span><span>${meterLine(m,g)}</span>${g.due.length?`<br><span class="small ${g.at===2?'bad':'soft'}">${esc(g.due[0].kind)} ${g.due[0].when}</span>`:''}</button>`).join('')||`<div class="card"><h2>No equipment yet</h2><p class="soft">${owner()?'Add your machines and trucks on the More page. They show here right away.':'An owner can add equipment on the More page.'}</p>${owner()?`<div class="row" style="margin-top:12px">${btn('machine','Add a machine','','go')}</div>`:''}</div>`}</section>
+  ${f.length?'<p class="soft small">Hours on a job are logged with the crew’s hours, inside the job.</p>':''}`;
+}
+function vMachine(m){
+  const g=gear(m),spent=g.S.reduce((t,s)=>t+N(s.cost),0);
+  return `<div class="stack"><div class="row sp">${btn('gearBack','All equipment','','link')}${owner()?btn('machine','Edit machine',m.id):''}</div>
+  <div class="row sp"><h2 style="font-size:28px">${esc(m.name)}</h2>${dueTag(g)}</div>
+  <div class="row acts">${btn('service','Log service',m.id,'go')}${btn('reading','Meter reading',m.id)}</div>
+  <section class="card"><p class="big num" style="font-size:44px">${g.now==null?'No reading':hrs(g.now)}</p><p class="soft">${g.now==null?'Add a meter reading to track service by '+unit(m)+'.':`${unit(m)}. Read ${hrs(N(g.last.meter))} on ${nice(g.last.date)}${g.since?`, plus ${hrs(g.since)} logged on jobs since`:''}.`}</p>${m.serial||m.details?`<p style="margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere">${m.serial?`Serial or VIN: ${esc(m.serial)}<br>`:''}${esc(m.details||'')}</p>`:''}</section>
+  <section class="card"><h2>Next service</h2><ul class="list">${g.due.map(d=>`<li><div>${esc(d.kind)}<br><span class="small ${d.at===2?'bad':'soft'}">${d.when}</span></div>${d.at?`<span class="tag ${DUE[d.at][0]}">${DUE[d.at][1]}</span>`:''}</li>`).join('')||'<li class="soft">Nothing set. When you log a service, fill in when the next one is due.</li>'}</ul></section>
+  <section class="card"><h2>Service history</h2>${money()&&spent?`<p class="soft small num">${usd(spent)} spent in all</p>`:''}<ul class="list">${g.S.map(s=>`<li><div>${esc(s.kind)}${s.note?`<br><span class="small">${esc(s.note)}</span>`:''}<br><span class="small soft">${[nice(s.date),s.meter!=null&&`${hrs(N(s.meter))} ${unit(m)}`,s.by].filter(Boolean).map(esc).join(', ')}</span></div>${money()&&s.cost!=null?`<span class="amt num">${usd(N(s.cost))}</span>`:''}${money()?btn('serviceEdit','Edit',s.id,'link'):''}</li>`).join('')||'<li class="soft">No service logged yet.</li>'}</ul></section></div>`;
+}
 function vPeople(){
   const meCard=host?`<section class="card"><div class="row sp"><div><h2>${esc(host.me.name)}</h2><p class="soft">${esc(host.me.email)}</p></div>${btn('signOut','Sign out')}</div></section>`:'';
   if(!owner())return meCard+lookCard();
   return `<div class="row">${btn('person','Add a person','','go')}</div><section class="card"><h2>People</h2><p class="soft small">Cost is what an hour costs you. Charge is what the customer pays.</p>${rates('people','person')||'<p class="soft">Add yourself first.</p>'}</section>
-  <section class="card"><div class="row sp"><h2>Equipment</h2>${btn('machine','Add a machine')}</div>${rates('machines','machine')||'<p class="soft">Add the machines you want to track hours on.</p>'}</section>
+  <section class="card"><div class="row sp"><h2>Equipment list</h2>${btn('machine','Add a machine')}</div><p class="soft small">Service and maintenance are on the Equipment tab.</p>${rates('machines','machine')||'<p class="soft">Add your machines and trucks here.</p>'}</section>
   ${host?host.admin():''}${lookCard()}${meCard}
-  ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','equip','costs','extras','permits'].map(k=>btn('csv',k==='equip'?'Equipment':k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
+  ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','equip','costs','extras','permits','service'].map(k=>btn('csv',k==='equip'?'Equipment hours':k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
 }
 // Light, dark, or whatever the phone is set to. Kept on each device.
 const LOOKS=['','light','dark'],LN={'':'Same as phone',light:'Light',dark:'Dark'};
@@ -272,10 +303,11 @@ const lookCard=()=>window.claude?'':`<section class="card"><h2>Light or dark</h2
 function draw(){
   if(!ready)return;
   const r=location.hash.slice(1)||'jobs',j=r.startsWith('job-')&&byId('jobs',r.slice(4));
-  const q=money()&&r.startsWith('quote-')&&byId('quotes',r.slice(6)),f=document.activeElement?.id==='find';
-  const s=q?'quotes':!j&&['hours','people',...(money()?['quotes']:[])].includes(r)?r:'jobs';document.body.dataset.sec=s;
-  $('#view').innerHTML=(j||q?'':`<h2 class="ttl">${({jobs:ic('jobs')+'Jobs',hours:ic('time')+'Time',quotes:ic('quotes')+'Quotes',people:ic('more')+'More'})[s]}</h2>`)+(j?vJob(j):q?vQuote(q):r==='quotes'&&money()?vQuotes():r==='hours'?vHours():r==='people'?vPeople():vJobs());
+  const mc=r.startsWith('machine-')&&byId('machines',r.slice(8)),q=money()&&r.startsWith('quote-')&&byId('quotes',r.slice(6)),f=document.activeElement?.id==='find';
+  const s=q?'quotes':mc?'equipment':!j&&['hours','people','equipment',...(money()?['quotes']:[])].includes(r)?r:'jobs';document.body.dataset.sec=s;
+  $('#view').innerHTML=(j||q||mc?'':`<h2 class="ttl">${({jobs:ic('jobs')+'Jobs',hours:ic('time')+'Time',quotes:ic('quotes')+'Quotes',equipment:ic('gear')+'Equipment',people:ic('more')+'More'})[s]}</h2>`)+(j?vJob(j):q?vQuote(q):mc?vMachine(mc):r==='equipment'?vGear():r==='quotes'&&money()?vQuotes():r==='hours'?vHours():r==='people'?vPeople():vJobs());
   if(f&&$('#find')){$('#find').focus();$('#find').setSelectionRange(find.length,find.length)}
+  const n=fleet().filter(m=>gear(m).at===2).length,ga=$('nav [data-ic=gear]');ga.querySelector('.cnt')?.remove();if(n)ga.insertAdjacentHTML('beforeend',`<span class="cnt" aria-label="${n} due for service">${n}</span>`);
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+s?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
 
@@ -336,7 +368,7 @@ const FORMS={
   async save(v,s){const t=v.items.split('\n').map(x=>x.trim()).filter(Boolean);if(!t.length)throw new Bad('Enter at least one item.');await addChecks(jid,need(v.list,'a name for the list'),t,s)}}},
  starter(jid){return{title:'Starter checklist',fields:[F('list','Checklist name','text','Concrete job'),F('items','Change these to fit the job','area',STARTER.join('\n'))],save:FORMS.check(jid).save}},
  checkEdit(id){const e=byId('checks',id);return e&&{title:'Edit item',del:'checks',fields:[F('text','Item','text',e.text)],save:v=>put('checks',id,{text:need(v.text,'the item')},1)}},
- add(){const j=location.hash.startsWith('#job-')?location.hash.slice(5):'',b=(a,t)=>`<button type="button" data-act="${a}" data-id="${esc(j)}">${t}</button>`;return{title:'Add',info:1,fields:[F('g','','html',`<div class="grid2">${b('log','Hours')}${host?.dropbox()?b('addFile','Photo or file'):''}${money()?b('cost','Cost or receipt')+b('quote','Quote'):''}${b('addCheck','Checklist item')}${b('calc','Calculator')}${owner()?b('job0','Job'):''}</div>`)]}},
+ add(){const j=location.hash.startsWith('#job-')?location.hash.slice(5):'',b=(a,t)=>`<button type="button" data-act="${a}" data-id="${esc(j)}">${t}</button>`;return{title:'Add',info:1,fields:[F('g','','html',`<div class="grid2">${b('log','Hours')}${host?.dropbox()?b('addFile','Photo or file'):''}${money()?b('cost','Cost or receipt')+b('quote','Quote'):''}${b('addCheck','Checklist item')}${fleet().length?`<button type="button" data-act="service" data-id="${esc(location.hash.startsWith('#machine-')?location.hash.slice(9):'')}">Equipment service</button>`:''}${b('calc','Calculator')}${owner()?b('job0','Job'):''}</div>`)]}},
  job0:()=>FORMS.job(),
  addFile(j){return j?FORMS.upload(j):FORMS.which('upload')},addCheck(j){return j?FORMS.check(j):FORMS.which('check')},
  which(next){return{title:'Which job?',saveText:'Next',fields:[F('jobId','Job','select',mem.get('jt-job')||'',{opts:[['','Pick a job'],...jobOpts()]})],save(v){const j=need(v.jobId,'a job');mem.set('jt-job',j);setTimeout(()=>{location.hash='job-'+j;open(next,j)})},quiet:1}},
@@ -352,9 +384,17 @@ const FORMS={
    if(!lines.length)throw new Bad('Add at least one line.');if(lines.some(l=>!l.desc))throw new Bad('Every line needs a description.');
    const qid=id||(s.id??=newId('quotes'));await put('quotes',qid,{jobId:need(v.jobId,'a job'),number:q.number??Math.max(1000,...D.quotes.map(x=>N(x.number)))+1,title:v.title.trim(),customer:need(v.customer,'the customer'),email:v.email.trim(),date:v.date,status:v.status,lines,note:v.note.trim(),terms:v.terms.trim()},!!id);location.hash='quote-'+qid}}},
  machine:id=>FORMS.person(id,'machines'),
+ service(mid,id){const e=byId('service',id)||{machineId:mid||'',kind:KINDS[0],date:iso(new Date()),by:host?.me.name||''},m=byId('machines',e.machineId),read=e.kind===READ;return{title:id?(read?'Edit reading':'Edit service'):'Log service',del:id&&'service',id,fields:[
+  F('machineId','Machine','select',e.machineId,{opts:[['','Pick a machine'],...fleet().concat(m?.gone?[m]:[]).map(x=>[x.id,x.name])]}),...(read?[]:[F('kind','Kind of service','select',e.kind,{opts:KINDS.map(k=>[k,k])}),F('note','What was done','area',e.note,{help:'Parts, oil type, anything to remember next time.'})]),
+  F('date','Date','date',e.date,{half:1}),F('meter','Hours or miles on it','num',e.meter,{half:1}),...(read?[]:[F('by','Done by','text',e.by,{half:1}),...(money()?[F('cost','Cost','num',e.cost,{half:1})]:[]),F('h','','html','<h3>Next one due</h3><p class="soft small">Fill in either one, or both. The Equipment tab warns you when it gets close.</p>'),F('nextMeter','At this many hours or miles','num',e.nextMeter,{half:1}),F('nextDate','Or by this date','date',e.nextDate,{half:1})])],
+  async save(v,s){const machineId=need(v.machineId,'a machine'),meter=numv(v.meter,'the hours or miles',read),nextMeter=read?null:numv(v.nextMeter,'when the next one is due');if(meter!=null&&meter<0)throw new Bad('Check the hours or miles.');if(meter!=null&&nextMeter!=null&&nextMeter<=meter)throw new Bad('The next service needs to be at more hours or miles than now.');
+   return put('service',id||(s.id??=newId('service')),{machineId,date:need(v.date,'the date'),meter,...(read?{kind:READ}:{kind:v.kind,note:v.note.trim(),by:v.by.trim(),nextMeter,nextDate:v.nextDate,...(money()?{cost:numv(v.cost,'the cost')}:{})})},!!id)}}},
+ serviceEdit(id){return byId('service',id)&&FORMS.service('',id)},
+ reading(mid){return{title:'Meter reading',fields:[F('machineId','Machine','select',mid||'',{opts:[['','Pick a machine'],...fleet().map(x=>[x.id,x.name])]}),F('meter','Hours or miles on it now','num',''),F('date','Date','date',iso(new Date()))],
+  save(v,s){const machineId=need(v.machineId,'a machine'),meter=numv(v.meter,'the reading',1);if(meter<0)throw new Bad('Check the reading.');return put('service',s.id??=newId('service'),{machineId,meter,date:need(v.date,'the date'),kind:READ,by:host?.me.name||''})}}},
  person(id,k='people'){const p=byId(k,id)||{active:true},hk=k==='people'?'hours':'equip',open=id?D[hk].filter(h=>h.personId===id&&(h.rate==null||h.bill==null)):[];return{title:k==='people'?(id?'Edit person':'Add a person'):(id?'Edit machine':'Add a machine'),fields:[F('name','Name','text',p.name),F('rate','Cost per hour','num',p.rate,{help:k==='people'?'What an hour costs you, with taxes if you know them. Leave blank to count hours only.':'Fuel, upkeep and payments for an hour of use. Leave blank to count hours only.'}),F('bill','Charge per hour','num',p.bill,{help:'What the customer pays for an hour.'}),
-  ...(open.length?[F('back',`Fill these rates in on ${open.length} logged ${open.length>1?'entries':'entry'} missing one`,'check',true)]:[]),F('active','Show on the hours list','check',p.active!==false)],
-  async save(v,s){const rate=numv(v.rate,'the cost per hour'),bill=numv(v.bill,'the charge per hour');await put(k,id||(s.id??=newId(k)),{name:need(v.name,'a name'),rate,bill,active:v.active,order:p.order??D[k].length+1},!!id);
+  ...(k==='machines'?[F('unit','Service is tracked by','select',unit(p),{opts:[['hours','Hours'],['miles','Miles']]}),F('serial','Serial number or VIN','text',p.serial),F('details','Details','area',p.details,{help:'Year, model, oil and filter numbers, tire size.'})]:[]),...(open.length?[F('back',`Fill these rates in on ${open.length} logged ${open.length>1?'entries':'entry'} missing one`,'check',true)]:[]),F('active','Show on the hours list','check',p.active!==false),...(k==='machines'&&id?[F('gone','Sold or gone. Keeps its history, hides it everywhere else.','check',p.gone)]:[])],
+  async save(v,s){const rate=numv(v.rate,'the cost per hour'),bill=numv(v.bill,'the charge per hour');await put(k,id||(s.id??=newId(k)),{name:need(v.name,'a name'),rate,bill,active:v.active&&!v.gone,...(k==='machines'?{unit:v.unit,serial:v.serial.trim(),details:v.details.trim(),gone:!!v.gone}:{}),order:p.order??D[k].length+1},!!id);
    if(v.back)for(const h of open)await put(hk,h.id,{rate:h.rate??rate,bill:h.bill??bill},1)}}},
 };
 document.addEventListener('change',e=>{if(e.target.id==='qprice'){const p=byId('prices',e.target.value);e.target.value='';if(!p)return;const rows=document.querySelectorAll('.ql'),last=rows[rows.length-1];if(last&&![...last.querySelectorAll('input')].some(i=>i.value))last.remove();$('#ql').insertAdjacentHTML('beforeend',qline({desc:p.name,unit:p.unit,price:p.price}));live();$('#ql').lastElementChild.querySelector('[data-q=qty]').focus()}live()});
@@ -408,14 +448,14 @@ $('#form').addEventListener('submit',async ev=>{
 $('#form').addEventListener('input',()=>{had();live()});
 $('#dlg').addEventListener('cancel',()=>{cur=null});
 async function csv(k){
-  const cols={jobs:['name','client','phone','address','status','start','end','price','extras','paid','sqft','labor','equipment','costs','left','details','notes'],hours:['date','job','name','hours','rate','bill','note'],equip:['date','job','name','hours','rate','bill','note'],permits:['job','kind','number','agency','status','applied','expires','inspect','note'],costs:['date','job','kind','vendor','note','amount','billIn'],extras:['date','job','desc','amount','status','how','okDate']}[k];
+  const cols={jobs:['name','client','phone','address','status','start','end','price','extras','paid','sqft','labor','equipment','costs','left','details','notes'],hours:['date','job','name','hours','rate','bill','note'],equip:['date','job','name','hours','rate','bill','note'],permits:['job','kind','number','agency','status','applied','expires','inspect','note'],costs:['date','job','kind','vendor','note','amount','billIn'],extras:['date','job','desc','amount','status','how','okDate'],service:['date','machine','kind','meter','note','by','cost','nextMeter','nextDate']}[k];
   const cell=v=>{let s=String(v??'');if(typeof v!=='number'&&/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):null,x={...e,job:byId('jobs',e.jobId)?.name,kind:catName(e.cat),...(s?{extras:s.add,labor:s.labor,equipment:s.equip,costs:s.mat,left:s.left}:{})};return cols.map(c=>cell(x[c])).join(',')});
+  const rows=[...D[k]].sort((a,b)=>String(a.date||a.start||'').localeCompare(String(b.date||b.start||''))).map(e=>{const s=k==='jobs'?sums(e):null,x={...e,job:byId('jobs',e.jobId)?.name,machine:byId('machines',e.machineId)?.name,kind:k==='service'?e.kind:k==='permits'?e.kind:catName(e.cat),...(s?{extras:s.add,labor:s.labor,equipment:s.equip,costs:s.mat,left:s.left}:{})};return cols.map(c=>cell(x[c])).join(',')});
   try{await dl.save({filename:`jensen-${k}-${iso(new Date())}.csv`,data:'\ufeff'+[cols.join(','),...rows].join('\r\n')})}catch{toast('Download did not finish')}
 }
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;const{act,id}=b.dataset;
-  if(act==='open'){tab='over';mem.set('jt-job',id);location.hash='job-'+id}else if(act==='back')location.hash='jobs';
+  if(act==='open'){tab='over';mem.set('jt-job',id);location.hash='job-'+id}else if(act==='back')location.hash='jobs';else if(act==='gearOpen')location.hash='machine-'+id;else if(act==='gearBack')location.hash='equipment';
   else if(act==='filter'){filter=id;mem.set('jt-filter',id);draw()}
   else if(act==='wk'){week+=+id;draw()}
   else if(act==='full'){$('#f-p-'+CSS.escape(id)).value='8'}

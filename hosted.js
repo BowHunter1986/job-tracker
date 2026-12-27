@@ -1,5 +1,5 @@
 // Used only on the website, not inside Claude: sign-in, saved data, sign-ins page and documents.
-const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'quotes', 'prices', 'studies'];
+const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'quotes', 'prices', 'studies', 'service'];
 export const TYPES = [['photos', 'Project photos'], ['plans', 'Plans and permits'], ['bid', 'Bid'], ['contract', 'Contract'], ['changes', 'Change orders'], ['invoices', 'Invoices'], ['receipts', 'Receipts'], ['other', 'Other files in the folder']];
 const OPEN = ['photos', 'plans'];
 
@@ -136,16 +136,37 @@ export async function connect(app) {
   function admin() {
     if (!me.admin) return '';
     if (!users) { setTimeout(loadUsers); return '<section class="card"><h2>Sign-ins</h2><p class="soft">Loading…</p></section>'; }
-    return `<section class="card"><div class="row sp"><h2>Sign-ins</h2><button type="button" class="go" data-act="user">Add a sign-in</button></div><p class="small soft">Owners see everything. Everyone else sees only the projects you pick.</p><ul class="list">${users.map(u => `<li><div>${esc(u.name)}<br><span class="small soft">${esc(u.email)}, ${!u.on ? 'turned off' : u.admin ? 'owner' : `${u.jobs.length} project${u.jobs.length === 1 ? '' : 's'}, ${u.seesMoney ? 'sees money' : 'no prices or pay'}`}${u.on && !u.ready ? ', has not signed in yet' : ''}</span></div>${u.on ? `<button type="button" class="link" data-act="invite" data-id="${esc(u.id)}">${u.ready ? 'Reset password' : 'Get link'}</button>` : ''}<button type="button" class="link" data-act="user" data-id="${esc(u.id)}">Edit</button></li>`).join('')}</ul></section>
-      <section class="card"><div class="row sp"><h2>Dropbox</h2>${box.on ? '<button type="button" data-act="dropOff">Disconnect</button>' : '<button type="button" class="go" data-act="dropbox">Connect Dropbox</button>'}</div><p class="soft">${box.on ? `Connected. Project folders are kept in ${esc(box.root || 'the app’s own Dropbox folder')}.` : 'Not connected. Documents need this.'}</p></section>${outside()}`;
+    return `<section class="card"><div class="row sp"><h2>Sign-ins</h2><button type="button" class="go" data-act="user">Add a sign-in</button></div><p class="small soft">Owners see everything. Everyone else sees only the projects you pick.</p><ul class="list">${users.map(u => `<li><div>${esc(u.name)}<br><span class="small soft">${esc(u.email)}, ${!u.on ? 'turned off' : u.admin ? 'owner' : `${u.jobs.length} project${u.jobs.length === 1 ? '' : 's'}, ${u.seesMoney ? 'sees money' : 'no prices or pay'}`}${u.on && !u.ready ? ', has not signed in yet' : ''}</span></div>${u.on ? `<button type="button" class="link" data-act="invite" data-id="${esc(u.id)}">${u.ready ? 'Reset password' : 'Get link'}</button>` : ''}<button type="button" class="link" data-act="user" data-id="${esc(u.id)}">Edit</button></li>`).join('')}</ul></section>${outside()}`;
   }
   // ---------- Claude and QuickBooks
   let links = null, lbusy = false;
-  async function loadLinks() { if (lbusy) return; lbusy = true; try { links = await call('links'); } catch (x) { links = { err: x.message, items: [] }; } lbusy = false; st.claude = links.claude; st.quickbooks = links.qb && links.item; draw(); }
+  const testing = new Set();
+  async function loadLinks() {
+    if (lbusy) return; lbusy = true; try { links = await call('links'); } catch (x) { links = { err: x.message, items: [], tests: {} }; } lbusy = false;
+    if (!links.err) { st.claude = links.claude; st.quickbooks = links.qb && links.item; } draw();
+    // A new connection is tested once by itself, so green always means it really worked.
+    for (const [k, on] of [['dropbox', box?.on], ['claude', links.claude], ['quickbooks', links.qb]]) if (on && !links.tests[k]) test(k);
+  }
+  async function test(k) {
+    if (testing.has(k)) return; testing.add(k); draw();
+    let r; try { r = await call('test', { what: k }); } catch (x) { r = { ok: false, say: x.message, at: Date.now() / 1000 }; }
+    testing.delete(k); if (links) links.tests[k] = r; draw();
+  }
+  function link1(k, name, on, off, note, buttons, more = '') {
+    const t = links.tests[k], busy = testing.has(k), c = !on || busy || !t ? '' : t.ok ? 'ok' : 'no';
+    return `<div class="conn ${c}" data-conn="${k}"><div class="row sp"><h3>${name}</h3><b class="stat" role="status">${!on ? 'Not connected' : busy ? 'Testing…' : c === 'ok' ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Connected' : c === 'no' ? 'Not working' : 'Not tested'}</b></div>
+      <p class="small">${on ? (t && !busy ? `${esc(t.say)} Tested ${new Date(t.at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. ` : '') + note : off}</p>${more}
+      <div class="row">${on ? `<button type="button" data-act="testLink" data-id="${k}"${busy ? ' disabled' : ''}>Test</button>` : ''}${buttons}</div></div>`;
+  }
   function outside() {
     if (!links) { setTimeout(loadLinks); return ''; }
-    return `<section class="card"><div class="row sp"><h2>Claude</h2><button type="button" data-act="claudeKey">${links.claude ? 'Change key' : 'Add key'}</button></div><p class="soft">${links.claude ? `Connected. ${links.today} of 40 photo checks used today.` : 'Not connected. Add an API key from platform.claude.com to measure from photos. Anthropic bills it by use.'}</p></section>
-      <section class="card"><div class="row sp"><h2>QuickBooks</h2>${links.qb ? '<button type="button" data-act="qbOff">Disconnect</button>' : '<button type="button" data-act="qbKeys">Connect QuickBooks</button>'}</div><p class="soft">${links.err ? esc(links.err) : links.qb ? 'Connected. Quotes go in as estimates, and invoices are made from them.' : 'Not connected. It needs a QuickBooks developer app first.'}</p>${links.qb ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : ''}</section>`;
+    if (links.err) return `<section class="card"><h2>Connections</h2><p class="bad">${esc(links.err)}</p></section>`;
+    const b = (act, text, go) => `<button type="button" class="${go || ''}" data-act="${act}">${text}</button>`;
+    return `<section class="card"><h2>Connections</h2><div class="conns">
+      ${link1('dropbox', 'Dropbox', box.on, 'Documents and photos need this.', box.root ? `Project folders are in ${esc(box.root)}.` : '', box.on ? b('dropOff', 'Disconnect', 'link') : b('dropbox', 'Connect Dropbox', 'go'))}
+      ${link1('claude', 'Claude', links.claude, 'Measures from photos. Add an API key from platform.claude.com.', `${links.today} of 40 photo checks used today.`, b('claudeKey', links.claude ? 'Change key' : 'Add key', links.claude ? 'link' : 'go'))}
+      ${link1('quickbooks', 'QuickBooks', links.qb, 'Sends quotes and invoices. It needs a QuickBooks developer app first.', links.item ? '' : 'Pick an item below to finish.', links.qb ? b('qbOff', 'Disconnect', 'link') : b('qbKeys', 'Connect QuickBooks', 'go'), links.qb && links.items.length ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : '')}
+    </div></section>`;
   }
   document.addEventListener('change', async e => { if (e.target.id === 'qbitem') try { await call('qb_item', { id: e.target.value }); toast('Saved'); loadLinks(); } catch (x) { toast(x.message); } });
   // The owner types keys here. They go straight to the private folder on the server and are never shown again.
@@ -180,9 +201,9 @@ export async function connect(app) {
     qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true),
     async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
     async signOut(id, b) { if (queue.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); location.replace('./'); location.reload(); },
-    invite,
+    invite, testLink: test,
     async fileDel(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete from Dropbox?'; return; } b.disabled = true; try { await call('file_delete', { id }); toast('Deleted. Dropbox keeps deleted files for a while.'); } catch (x) { toast(x.message); } load(app.job()); },
-    async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); } catch (x) { toast(x.message); } },
+    async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); loadLinks(); } catch (x) { toast(x.message); } },
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const id = await one(job, type, f, say); setTimeout(() => load(job)); return id; };

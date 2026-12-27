@@ -27,13 +27,17 @@ class Dbx(http.server.BaseHTTPRequestHandler):
         if k[0] == 'query':
             if ' Item ' in q['query'][0]: return self.out(200, {'QueryResponse': {'Item': [{'Id': '7', 'Name': 'Concrete', 'Type': 'Service'}, {'Id': '8', 'Name': 'Cat', 'Type': 'Category'}]}})
             return self.out(200, {'QueryResponse': {}})
+        if k[0] == 'companyinfo': return self.out(200, {'CompanyInfo': {'CompanyName': 'Test & Co'}})
         t = k[0].capitalize(); self.out(200, {t: {'Id': {'customer': '55', 'estimate': '900', 'invoice': '901'}[k[0]], 'SyncToken': '0'}})
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))); k = self.path
         if k == '/qb/token': return self.out(200, {'access_token': 'QA', 'refresh_token': 'QR', 'expires_in': 3600})
         if k.startswith('/v3/') or k.startswith('/qb/v3/'): self.path = k.replace('/qb', '', 1) if k.startswith('/qb') else k; return self.qb(json.loads(body or '{}'))
         if k == '/claude':
-            m = json.loads(body); AI.append((self.headers['x-api-key'], m))
+            m = json.loads(body)
+            if self.headers['x-api-key'] == 'sk-ant-bad': return self.out(401, {'error': {'message': 'invalid'}})
+            if 'system' not in m: return self.out(200, {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': 'OK'}]})
+            AI.append((self.headers['x-api-key'], m))
             a = {'summary': 'About 20 by 36 feet.', 'measurements': [{'what': 'Driveway', 'value': 720, 'low': 680, 'high': 760, 'unit': 'sq ft', 'basis': 'Garage door'}], 'lines': [{'desc': '<b>Flatwork</b>', 'qty': 720, 'unit': 'sq ft'}], 'drawing': [{'label': 'Drive', 'closed': True, 'points': [{'x': 0, 'y': 0}, {'x': 20, 'y': 0}, {'x': 20, 'y': 36}, {'x': 0, 'y': 36}]}], 'questions': ['How thick?'], 'warnings': []}
             return self.out(200, {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': json.dumps(a)}]})
         if k == '/token':
@@ -147,6 +151,16 @@ try:
     ok('QuickBooks is owner only', lead('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 403 and boss('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 409)
     st = urllib.parse.parse_qs(boss('qb_start', {'client': 'cid', 'secret': 'topsecret', 'back': BASE})[1]['url'])['state'][0]
     ok('QuickBooks connects', boss('qb_finish', {'code': 'c', 'state': st, 'realm': '12345678'})[0] == 200)
+    W1 = lambda c, id, d, op='set': c('write', {'coll': 'service', 'id': id, 'op': op, 'data': d})[0]
+    base = {'machineId': 'm1', 'kind': 'Oil and filter', 'date': '2026-12-01', 'meter': 100, 'cost': 75, 'nextMeter': 102}
+    ok('crew can log service but not its cost', W1(crew, 's1', base) == 200 and boss('pull')[1]['docs']['service'][0]['data']['cost'] is None)
+    ok('owner logs service with a cost', W1(boss, 's2', {**base, 'kind': 'Repair', 'nextMeter': None}) == 200 and all('cost' not in s['data'] for s in crew('pull')[1]['docs']['service']))
+    ok("crew cannot change others' service or delete any", W1(crew, 's2', base) == 403 and W1(crew, 's1', {}, 'delete') == 403)
+    ok('service needs a real machine, kind and date', all(W1(boss, 's3', {**base, **x}) == 400 for x in ({'machineId': 'zz'}, {'kind': ''}, {'date': 'x'}, {'meter': -1})))
+    n = len(BOX); r = {k: boss('test', {'what': k})[1] for k in ['dropbox', 'claude', 'quickbooks']}
+    ok('connection tests pass and leave no file behind', all(v['ok'] for v in r.values()) and 'Test & Co' in r['quickbooks']['say'] and len(BOX) == n, r)
+    boss('claude_key', {'key': 'sk-ant-bad'}); bad = boss('test', {'what': 'claude'})[1]; ok('a bad key shows as not working', not bad['ok'] and not boss('links')[1]['tests']['claude']['ok'], bad); boss('claude_key', {'key': 'sk-ant-secret1'})
+    ok('only owners test connections', lead('test', {'what': 'claude'})[0] == 403 and crew('test', {'what': 'claude'})[0] == 403)
     lk = boss('links')[1]; ok('keys are never sent back', 'secret' not in json.dumps([lk, boss('state')[1], boss('dropbox_info')[1]]) and [i['name'] for i in lk['items']] == ['Concrete'], lk)
     ok('an item must be picked', boss('qb_quote', {'id': 'q9', 'what': 'Estimate'})[0] == 409); boss('qb_item', {'id': '7'}); QB.clear()
     ok('estimate goes to QuickBooks and is emailed', boss('qb_quote', {'id': 'q9', 'what': 'Estimate', 'send': True})[0] == 200)
@@ -174,5 +188,15 @@ try:
         g.context.set_offline(True); g.locator('.who input').first.fill('6'); g.click('#fsave'); g.wait_for_selector('text=saved on this phone', timeout=8000); g.click('nav a[href="#hours"]'); g.wait_for_selector('main >> text=6 h', timeout=5000); ok('page: hours saved with no signal', True); W.append(wide()); shot('offline')
         g.context.set_offline(False); g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('page: they send once the signal is back', [h['data']['hours'] for h in boss('pull')[1]['docs']['hours'] if h['data']['hours'] == 6] == [6] and g.inner_text('#note') == '')
         g.click('nav a[href="#jobs"]'); shot('jobs'); g.click('#look'); ok('page: dark mode stays on', g.evaluate('document.documentElement.dataset.theme') == 'dark'); shot('darkjobs'); g.click('.job'); g.click('[data-tab=over]'); shot('darkover'); g.reload(); g.wait_for_selector('.big'); ok('page: dark after reopening', g.evaluate('getComputedStyle(document.body).backgroundColor') == 'rgb(20, 20, 20)'); g.click('nav a[href="#people"]'); g.click('[data-act=look][data-id=light]'); shot('more'); g.click('nav a[href="#jobs"]'); g.set_viewport_size({'width': 1200, 'height': 800}); shot('desktop'); g.set_viewport_size({'width': 375, 'height': 760})
+        import sqlite3; z = sqlite3.connect(tmp + '/tracker.sqlite'); z.execute('DELETE FROM fails'); z.commit(); z.close()
+        g = br.new_context(viewport={'width': 375, 'height': 1500}).new_page(); g.on('pageerror', lambda e: errs.append(str(e)))
+        g.goto(BASE + 'index.html'); g.wait_for_selector('#a-email'); g.fill('#a-email', 'Boss@x.co'); g.fill('#a-password', PW); g.click('#auth button'); g.wait_for_selector('.job'); g.click('nav a[href="#people"]')
+        g.wait_for_function("document.querySelectorAll('.conn.ok').length===3", timeout=8000); ok('page: new connections test themselves and turn green', True); W.append(wide())
+        boss('claude_key', {'key': 'sk-ant-bad'}); g.click('[data-conn=claude] [data-act=testLink]'); g.wait_for_selector('.conn.no >> text=did not accept the key'); ok('page: Test shows a problem in red', g.locator('.conn.ok').count() == 2)
+        g.locator('.conns').scroll_into_view_if_needed(); g.wait_for_timeout(300); g.locator('section', has=g.locator('.conns')).screenshot(path=f'{SHOTS}/conn.png'); g.click('#look'); g.wait_for_timeout(200); g.locator('section', has=g.locator('.conns')).screenshot(path=f'{SHOTS}/conndark.png')
+        g.click('nav a[href="#equipment"]'); g.wait_for_selector('.mach'); ok('page: job hours count toward service', 'About 103 hours' in g.inner_text('.mach') and 'Service due' in g.inner_text('.mach') and g.inner_text('nav .cnt') == '1', g.inner_text('.mach')); W.append(wide()); g.set_viewport_size({'width': 375, 'height': 760}); g.screenshot(path=f'{SHOTS}/gear.png')
+        g.click('.mach'); g.click('.acts [data-act=service]'); g.fill('#f-note', 'Changed oil <b>15W-40</b>'); g.fill('#f-meter', '103'); g.fill('#f-cost', '88.5'); g.fill('#f-nextMeter', '353'); g.screenshot(path=f'{SHOTS}/service.png'); g.click('#fsave'); g.wait_for_selector('main >> text=250 left'); ok('page: logging service clears the warning', g.locator('nav .cnt').count() == 0 and '$163.50 spent' in g.inner_text('main') and '<b>15W-40</b>' in g.inner_text('main')); W.append(wide()); g.screenshot(path=f'{SHOTS}/machine.png', full_page=True)
+        g.set_viewport_size({'width': 320, 'height': 700}); W.append(wide()); g.screenshot(path=f'{SHOTS}/small.png'); g.set_viewport_size({'width': 375, 'height': 1500}); g.click('nav a[href="#people"]')
+        boss('claude_key', {'key': ''}); g.reload(); g.wait_for_selector('.conn >> text=Not connected'); g.locator('section', has=g.locator('.conns')).screenshot(path=f'{SHOTS}/connoff.png')
         ok('page: fits a phone', set(W) == {0}, W); ok('page: no errors', errs == [], errs); print('screens in', SHOTS)
 finally: php.terminate()
