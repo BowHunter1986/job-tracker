@@ -119,7 +119,7 @@ dialog::backdrop{background:#000a}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fields>*{grid-column:1/-1}.fields>.half{grid-column:auto}
 label{display:block;font-weight:600}label small{display:block;font-weight:400;color:var(--soft)}
 input,select,textarea{width:100%;min-height:46px;padding:8px 10px;margin-top:4px;border:2px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px;font-weight:400}
-textarea{min-height:84px}#f-steps,#f-items{min-height:260px}input[type=checkbox]{width:24px;min-height:24px;height:24px;margin:0 10px 0 0;accent-color:var(--sign);flex:none}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;text-align:left}body:has(dialog[open]){overflow:hidden}dialog{overscroll-behavior:contain}textarea{min-height:84px}#f-steps,#f-items{min-height:260px}input[type=checkbox]{width:24px;min-height:24px;height:24px;margin:0 10px 0 0;accent-color:var(--sign);flex:none}
 label.chk{display:flex;align-items:center;min-height:44px}
 .who{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.who input{margin:0}
 .act{position:sticky;bottom:0;z-index:1;margin:0 -6px;padding-inline:6px!important;background:var(--card);padding:12px 0 2px;border-top:1px solid var(--line)}
@@ -151,7 +151,7 @@ document.querySelectorAll('nav [data-ic]').forEach(a=>a.insertAdjacentHTML('afte
 let AC=null;const soundOn=()=>mem.get('jt-sound')!=='off';
 const TONES={tick:[[1760,0,.07,'triangle',.8]],untick:[[1100,0,.06,'triangle',.5]],chime:[[880,0,.16],[1318.5,.09,.32]],finish:[523.25,659.25,783.99,1046.5].map((f,i)=>[f,i*.09,.45,'sine',1.1]),whoosh:[[900,0,.22,'sine',.6,300]],bonk:[[196,0,.16,'triangle',1.2],[147,.1,.22,'triangle',1.2]]};
 const wake=()=>{if(!soundOn())return null;try{AC??=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch{AC=null}return AC};
-document.addEventListener('pointerdown',wake,{passive:true});document.addEventListener('keydown',wake);
+for(const e of['pointerdown','pointerup','click','keydown'])document.addEventListener(e,wake,{passive:true,capture:true});
 function sound(k){(window.jtPlayed??=[]).push(k);if(jtPlayed.length>50)jtPlayed.shift();const ac=wake();if(!ac)return;try{for(const[f,at,len,type='sine',vol=1,to]of TONES[k]){const t=ac.currentTime+.01+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+len);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol*.09,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+len+.05)}}catch{}}
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 function cheer(el,k='chime'){sound(k);if(!el||calm())return;const c=k==='bonk'?'a-shake':'a-pop';el.classList.remove(c);void el.offsetWidth;el.classList.add(c);setTimeout(()=>el.classList.remove(c),900);if(k!=='finish')return;
@@ -162,7 +162,7 @@ document.addEventListener('change',e=>{if(e.isTrusted&&e.target.type==='checkbox
 const today=()=>iso(new Date()),plus=(d,n)=>{const x=day(d);x.setDate(x.getDate()+n);return iso(x)};
 const clock=t=>{if(!t)return'';const[h,m]=t.split(':').map(Number);return(h%12||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?' AM':' PM')};
 const short=d=>d===today()?'Today':d===plus(today(),1)?'Tomorrow':day(d).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
-const wx=d=>host?.wx()[d],temps=w=>[w.hi!=null&&w.hi+'°',w.lo!=null&&(w.hi!=null?'low ':'')+w.lo+'°'].filter(Boolean).join(', ');
+const wx=d=>host?.wx?.()[d],temps=w=>[w.hi!=null&&w.hi+'°',w.lo!=null&&(w.hi!=null?'low ':'')+w.lo+'°'].filter(Boolean).join(', ');
 const wxLine=d=>{const w=wx(d);return w?esc([w.text,temps(w),w.rain>=20&&w.rain+'% rain'].filter(Boolean).join(', ')):''};
 // What the weather could do to a pour. 40 degrees is where cold weather steps start.
 const risk=d=>{const w=wx(d);return w?[w.rain>=50&&`${w.rain}% chance of rain`,w.lo!=null&&w.lo<=40&&`${w.lo<=32?'freezing, ':''}low of ${w.lo}°`,w.hi>=90&&`high of ${w.hi}°`].filter(Boolean).join(' and '):''};
@@ -264,6 +264,7 @@ function vJobs(){
   const t=today(),l=todo(),all=l.length<=2||allTodo,owe=money()?owing().reduce((n,x)=>n+x[1].due,0):0,js=D.jobs.filter(j=>(filter==='All'||j.status===filter)&&(!find||[j.name,j.client,j.address].join(' ').toLowerCase().includes(find.toLowerCase()))).sort((a,b)=>String(b.start||'').localeCompare(String(a.start||'')));
   const on=j=>{if(j.status!=='In progress')return'';const h=D.hours.filter(e=>e.jobId===j.id&&e.date===t).reduce((n,e)=>n+N(e.hours),0),g=h||D.logs.some(e=>e.jobId===j.id&&e.date===t);return `<span class="small ${g?'yes':'soft'}">${h?hrs(h)+' hours logged today':g?'Logged today':'Nothing logged today'}</span><br>`};
   return `<div class="sky"><div><b>${day(t).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</b><br><span class="soft small">${wxLine(t)}</span></div>${owner()?btn('job',ic('add')+'New job','',D.jobs.length?'':'go'):''}</div>
+  ${(d=>d?`<div class="needs"><b>You were in the middle of something</b><span class="small">${esc({log:'Logging work',cost:'An expense',quote:'A quote',job:'A job'}[d.kind]||FORMS[d.kind](d.id)?.title||'An entry')}, not saved yet. Photos need to be picked again.</span><div class="row" style="margin-top:6px">${btn('draftOpen','Keep going','','go')}${btn('draftDrop','Throw away','','link')}</div></div>`:'')(cur?null:draft())}
   ${l.length?`<section class="card band"><h2 class="gh">Needs you<small>${l.length}</small></h2><ul class="list">${l.slice(0,all?99:1).map(([n,act,id,x])=>`<li class="l${n}"><div>${x}</div>${btn(act,'Open',id,'link')}</li>`).join('')}${all?'':`<li>${btn('allTodo',`Show all ${l.length}`,'','link')}</li>`}</ul></section>`:''}
   <section>${D.jobs.length>6?`<label style="margin-bottom:12px">Find a job<input id="find" type="search" value="${esc(find)}" autocomplete="off"></label>`:''}
   ${D.jobs.length>1?`<div class="stats">${GO.filter(s=>D.jobs.some(j=>j.status===s)).map(s=>`<button type="button" class="${SC[s]||''}" data-act="filter" data-id="${s}" aria-pressed="${s===filter}"><b>${D.jobs.filter(j=>j.status===s).length}</b>${s}</button>`).join('')}</div>`:''}
@@ -288,7 +289,7 @@ function vJob(j){
    ${j.notes?`<section class="card"><h2>Notes</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(j.notes)}</p></section>`:''}`:''}`,
    list:()=>checklists(j),
    time:()=>`${time()}${money()?bill(s):''}`,
-   money:()=>`<section class="card" id="pay"><div class="row sp"><h2>Money in</h2>${btn('payment','Add a payment',j.id)}</div><p class="num" style="margin-top:6px">${usd(s.paid)} of ${usd(s.total)} collected${s.due>.005?`, <b>${usd(s.due)} to go</b>`:s.total?', <b class="yes">paid in full</b>':''}</p>${s.total?slab([s.paid],s.total):''}<ul class="list">${s.pay.map(e=>`<li><div>${esc(e.how||'Payment')}<br><span class="small soft">${[nice(e.date),e.note].filter(Boolean).map(esc).join(', ')}</span></div><span class="amt num">${usd(N(e.amount))}</span>${btn('paymentEdit','Edit',e.id,'link')}</li>`).join('')}${N(j.paid)?`<li><div class="soft">Collected before payments were logged</div><span class="amt num">${usd(N(j.paid))}</span>${btn('job','Edit',j.id,'link')}</li>`:''}</ul></section>
+   money:()=>`<section class="card" id="pay"><div class="row sp"><h2>Money in</h2><div class="row">${owner()&&host?.qb()&&of('quotes',j.id).some(q=>q.qbInvoice)?btn('qbPaid','Check QuickBooks',j.id):''}${btn('payment','Add a payment',j.id)}</div></div><p class="num" style="margin-top:6px">${usd(s.paid)} of ${usd(s.total)} collected${s.due>.005?`, <b>${usd(s.due)} to go</b>`:s.total?', <b class="yes">paid in full</b>':''}</p>${s.total?slab([s.paid],s.total):''}<ul class="list">${s.pay.map(e=>`<li><div>${esc(e.how||'Payment')}<br><span class="small soft">${[nice(e.date),e.note].filter(Boolean).map(esc).join(', ')}</span></div><span class="amt num">${usd(N(e.amount))}</span>${btn('paymentEdit','Edit',e.id,'link')}</li>`).join('')}${N(j.paid)?`<li><div class="soft">Collected before payments were logged</div><span class="amt num">${usd(N(j.paid))}</span>${btn('job','Edit',j.id,'link')}</li>`:''}</ul></section>
    <section class="card"><div class="row sp"><h2>Costs</h2>${btn('cost','Log expense',j.id)}</div><ul class="list">${s.c.map(e=>`<li><div>${esc(e.note||catName(e.cat))}<br><span class="small soft">${[catName(e.cat),e.vendor,nice(e.date)].filter(Boolean).map(esc).join(', ')}</span>${e.billIn===false?'<br><span class="small bad">Guess, bill not in</span>':''}</div>${doc(e.fileId,'Receipt')}<span class="amt num">${usd(N(e.amount))}</span>${btn('costEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">No costs yet.</li>'}</ul></section>
    <section class="card"><div class="row sp"><h2>Extras</h2>${btn('extra','Add an extra',j.id)}</div><ul class="list">${s.x.map(e=>`<li><div>${esc(e.desc)}<br><span class="small ${e.status==='waiting'||e.status==='approved'?'bad':'soft'}">${XS[e.status]||''}${e.how?', '+esc(e.how):''}${e.okDate?', '+nice(e.okDate):''}</span>${e.answer?.yes&&Math.abs(e.answer.total-N(e.amount))>.005?`<br><span class="small bad">They approved ${usd(e.answer.total)}, not this price</span>`:''}</div><span class="amt num">${usd(N(e.amount))}</span>${e.status==='waiting'?btn(host?'askSend':'ask','Send',e.id,'link'):''}${btn('extraEdit','Edit',e.id,'link')}</li>`).join('')||'<li class="soft">None yet. Add one before doing extra work, so it gets approved and billed.</li>'}</ul></section>
    <section class="card"><h2>Estimate and actual</h2><p class="soft small">${s.estTotal?`Estimated ${usd(s.estTotal)}, spent ${usd(s.cost)}`:'No estimate entered. Add one under Edit job to compare.'}</p>
@@ -303,7 +304,7 @@ function vJob(j){
   ${body[tab]()}</div>`;
 }
 // ---------- the daily log and pours
-const pic=id=>`<a href="api.php?a=file&id=${encodeURIComponent(id)}" target="_blank" rel="noopener"><img loading="lazy" alt="Photo" src="api.php?a=thumb&big=1&id=${encodeURIComponent(id)}"></a>`;
+const pic=id=>later(id)?'<span class="small soft">Photo waiting to send</span>':`<a href="api.php?a=file&id=${encodeURIComponent(id)}" target="_blank" rel="noopener"><img loading="lazy" alt="Photo" src="api.php?a=thumb&big=1&id=${encodeURIComponent(id)}"></a>`;
 const sum=(l,k)=>l.reduce((t,e)=>t+N(e[k]),0),skyOf=e=>[e.weather,temps(e)].filter(Boolean).join(', ');
 function vLogs(j){
   const L=of('logs',j.id),d=[...new Set(L.map(e=>e.date))];
@@ -368,7 +369,8 @@ const studies=j=>of('studies',j.id).map(e=>{const a=e.result||{};return `<sectio
   <ul class="list num">${(a.measurements||[]).map(m=>`<li><div>${esc(m.what)}<br><span class="small soft">${esc(m.basis)}</span></div><span class="amt">${hrs(N(m.value))} ${esc(m.unit)}<br><span class="small soft">${hrs(N(m.low))} to ${hrs(N(m.high))}</span></span></li>`).join('')}</ul>${plan((a.drawing||[]).filter(x=>x.points?.length>1))}
   ${[['Still needed',a.questions],['Watch for',a.warnings]].map(([t,l])=>l?.length?`<h3 style="margin-top:14px">${t}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'').join('')}
   <div class="row" style="margin-top:12px">${(a.lines||[]).length?btn('quoteFrom','Start a quote from this',e.id,'go'):''}${btn('studyDel','Delete',e.id,'link bad')}</div></section>`}).join('');
-const doc=(id,t)=>host&&id?`<a href="api.php?a=file&id=${encodeURIComponent(id)}" target="_blank" rel="noopener">${t}</a>`:'';
+const later=id=>/^wait-/.test(id);
+const doc=(id,t)=>host&&later(id)?'<span class="small soft">Photo waiting</span>':host&&id?`<a href="api.php?a=file&id=${encodeURIComponent(id)}" target="_blank" rel="noopener">${t}</a>`:'';
 // Hours at what the customer is charged, plus what materials cost.
 function bill(s){
   const g={};for(const[k,l]of[['man',s.h],['machine',s.eq]])for(const e of l){const r=g[k+e.name+'|'+e.bill]??={k,name:e.name,bill:e.bill,hours:0};r.hours+=N(e.hours)}
@@ -381,8 +383,8 @@ function vHours(){
   const w=weekDays(),h=D.hours.filter(e=>w.includes(e.date)).sort((a,b)=>b.date.localeCompare(a.date)),names=[...new Set(h.map(e=>e.name))].sort();
   const sum=f=>h.filter(f).reduce((s,e)=>s+N(e.hours),0);
   return `<section class="card"><div class="row sp"><h2>Week of ${day(w[0]).toLocaleDateString('en-US',{month:'long',day:'numeric'})}</h2><div class="row">${btn('wk','<span aria-hidden="true">‹</span>','-1','','Earlier week')}${week<0?btn('wk','This week',String(-week)):''}${btn('wk','<span aria-hidden="true">›</span>','1','','Later week')}</div></div>
-  <div class="scroll" style="margin-top:12px"><table class="num"><thead><tr><th scope="col">Name</th><th scope="col">Total</th>${w.map(d=>`<th scope="col">${day(d).toLocaleDateString('en-US',{weekday:'short'})}<br>${+d.slice(8)}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><th scope="row">${esc(n)}</th><td class="t">${hrs(sum(e=>e.name===n))}</td>${w.map(d=>{const v=sum(e=>e.name===n&&e.date===d);return `<td>${v?hrs(v):''}</td>`}).join('')}</tr>`).join('')||'<tr><th colspan="9" class="soft" style="font-weight:400">No hours logged this week.</th></tr>'}</tbody></table></div></section>
-  ${h.length?`<section class="card"><h2>Entries</h2>${hoursList(h,true)}</section>`:''}
+  <div class="scroll" style="margin-top:12px"><table class="num"><thead><tr><th scope="col">Name</th><th scope="col">Total</th>${w.map(d=>`<th scope="col">${day(d).toLocaleDateString('en-US',{weekday:'short'})}<br>${+d.slice(8)}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><th scope="row">${esc(n)}</th><td class="t">${hrs(sum(e=>e.name===n))}${sum(e=>e.name===n)>40?'<br><span class="small risk">over 40</span>':''}</td>${w.map(d=>{const v=sum(e=>e.name===n&&e.date===d);return `<td>${v?hrs(v):''}</td>`}).join('')}</tr>`).join('')||'<tr><th colspan="9" class="soft" style="font-weight:400">No hours logged this week.</th></tr>'}</tbody></table></div></section>
+  ${h.length&&money()?`<div class="row">${btn('payroll','Copy for payroll')}</div>`:''}${h.length?`<section class="card"><h2>Entries</h2>${hoursList(h,true)}</section>`:''}
   ${(q=>q.length?`<section class="card"><h2>Equipment this week</h2>${hoursList(q,true,'equipEdit')}</section>`:'')(D.equip.filter(e=>w.includes(e.date)).sort((a,b)=>b.date.localeCompare(a.date)))}`;
 }
 const sorted=k=>[...D[k]].sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompare(b.name));
@@ -416,16 +418,16 @@ function vMachine(m){
   <section class="card"><h2>Service history</h2>${money()&&spent?`<p class="soft small num">${usd(spent)} spent in all</p>`:''}<ul class="list">${g.S.map(s=>`<li><div>${esc(s.kind)}${s.note?`<br><span class="small">${esc(s.note)}</span>`:''}<br><span class="small soft">${[nice(s.date),s.meter!=null&&`${hrs(N(s.meter))} ${unit(m)}`,s.by].filter(Boolean).map(esc).join(', ')}</span></div>${money()&&s.cost!=null?`<span class="amt num">${usd(N(s.cost))}</span>`:''}${money()?btn('serviceEdit','Edit',s.id,'link'):''}</li>`).join('')||'<li class="soft">No service logged yet.</li>'}</ul></section></div>`;
 }
 // Settings is a page of tiles in groups. Each opens its own page, and a badge says how it stands.
-const setPages=()=>{const x=host?.status(),n=D.people.filter(p=>p.active!==false).length,none=D.people.filter(p=>p.active!==false&&p.rate==null).length;return[
+const setPages=()=>{const x=host?.status?.(),n=D.people.filter(p=>p.active!==false).length,none=D.people.filter(p=>p.active!==false&&p.rate==null).length;return[
   ...(owner()?[['Company',[['types','list','Job types',D.types.length?['info',`${D.types.length} kinds, each with a list`]:['new','None yet']],['people','people','People and rates',!n?['new','Nobody yet']:none?['warn',`${none} with no hourly cost`]:['info',`${n} on the hours list`]],...(host?[['signins','key','Sign-ins',['info',x.people||'Who can open this']]]:[])]]]:[]),
-  ...(host?[['Connections',[...(owner()?[['connections','files','Dropbox',x.dropbox],['connections','over','Claude',x.claude],['connections','money','QuickBooks',x.quickbooks]]:[]),['calendar','cal','Google Calendar',x.feed]]]]:[]),
+  ...(host?[['Connections',[...(owner()?[['connections','files','Dropbox',x.dropbox],['connections','over','Claude',x.claude],['connections','money','QuickBooks',x.quickbooks]]:[]),...(owner()?[['alerts','link','Email alerts',x.alerts]]:[]),['calendar','cal','Google Calendar',x.feed]]]]:[]),
   ['App',[...(owner()&&dl?[['import','swap','Import and export',['info','Every list']]]:[]),['device','phone','This device',['info',`${LN[document.documentElement.dataset.theme||'']}, sounds ${soundOn()?'on':'off'}`]],...(host?[['me','people','My sign-in',['info',host.me.name]]]:[])]]]};
-const SETN={types:'Job types',people:'People and rates',signins:'Sign-ins',connections:'Connections',calendar:'Google Calendar',import:'Import and export',device:'This device',me:'My sign-in'};
+const SETN={types:'Job types',people:'People and rates',signins:'Sign-ins',connections:'Connections',alerts:'Email alerts',calendar:'Google Calendar',import:'Import and export',device:'This device',me:'My sign-in'};
 function vSettings(k){
   if(k&&SETN[k]&&(owner()||['calendar','device','me'].includes(k))){
     const body={types:()=>`<section class="card"><div class="row sp"><h2>Job types</h2>${btn('type','Add a job type','','go')}</div><p class="soft small">Each kind has its own starter list. A new job gets its list by itself, and shows the next step.</p>${sorted('types').map(t=>{const l=stepsOf(t.id);return `<details class="fold" style="margin-top:10px"><summary>${esc(t.name)} <small>${l.length} steps</small></summary><ol style="margin:0;padding:0 14px 6px 40px">${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><div style="padding:0 14px 14px">${btn('type','Edit',t.id)}</div></details>`}).join('')||'<p class="soft">None yet.</p>'}</section>`,
      people:()=>`<section class="card"><div class="row sp"><h2>People</h2>${btn('person','Add a person','','go')}</div><p class="soft small">Cost is what an hour costs you. Charge is what the customer pays.</p>${rates('people','person')||'<p class="soft">Add yourself first.</p>'}</section>`,
-     signins:()=>host?.admin()||'',connections:()=>host?.conns()||'',calendar:()=>host?.calCard()||'',device:()=>`<section class="card">${lookRows()}</section>`,
+     signins:()=>host?.admin()||'',connections:()=>host?.conns()||'',calendar:()=>host?.calCard()||'',alerts:()=>host?.alertCard()||'',device:()=>`<section class="card">${lookRows()}</section>`,
      me:()=>host?`<section class="card"><div class="row sp"><div><h2>${esc(host.me.name)}</h2><p class="soft">${esc(host.me.email)}</p></div>${btn('signOut','Sign out')}</div></section>`:'',
      import:()=>dl?`<section class="card"><h2>Import</h2><p class="soft small">Adds to your lists from a spreadsheet, and shows you what it will do first.</p><div class="row" style="margin-top:10px">${btn('importCsv','Import a file','','go')}</div></section><section class="card"><h2>Export</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${Object.entries(IO).map(([k,v])=>btn('csv',v[0],k)).join('')}</div></section>`:''}[k]();
     return `<div class="row">${btn('go','‹ Settings','people')}<h2>${SETN[k]}</h2></div>${body}`;
@@ -504,8 +506,8 @@ const FORMS={
    if(log)await put('logs',s.log??=newId('logs'),{jobId,date,...log,files,by:host?.me.name||''});
    if(money()&&byId('jobs',jobId)?.status==='Scheduled')await put('jobs',jobId,{status:'In progress'},1);
    mem.set('jt-job',jobId)}}},
- logEdit(id){const e=byId('logs',id);return e&&{title:'Edit the log',del:'logs',fields:[F('date','Day','date',e.date),F('work','What got done','area',e.work),F('problems','Problems or delays','area',e.problems),...skyFields(e),...(host&&e.files?.length?[F('k','','html',`<h3>Photos</h3><p class="soft small">Untick one to take it off this log. It stays in Dropbox.</p><div class="pics pick">${e.files.map(f=>`<label><input type="checkbox" name="keep-${esc(f)}" checked><img alt="Photo" loading="lazy" src="api.php?a=thumb&id=${encodeURIComponent(f)}"></label>`).join('')}</div>`)]:[]),...pics()],
-  async save(v,s){const log={date:need(v.date,'the day'),...skyVals(v),work:v.work.trim(),problems:v.problems.trim()},files=[...(e.files||[]).filter(f=>!host||v['keep-'+f]),...await takeAll(e.jobId,s)];if(!log.work&&!log.problems&&!files.length)throw new Bad('Say what got done, or add a photo.');await put('logs',id,{...log,files},1);if(location.hash.startsWith('#day-'))location.hash='day-'+e.jobId+'_'+log.date}}},
+ logEdit(id){const e=byId('logs',id);return e&&{title:'Edit the log',del:'logs',fields:[F('date','Day','date',e.date),F('work','What got done','area',e.work),F('problems','Problems or delays','area',e.problems),...skyFields(e),...(host&&e.files?.length?[F('k','','html',`<h3>Photos</h3><p class="soft small">Untick one to take it off this log. It stays in Dropbox.</p><div class="pics pick">${e.files.filter(f=>!later(f)).map(f=>`<label><input type="checkbox" name="keep-${esc(f)}" checked><img alt="Photo" loading="lazy" src="api.php?a=thumb&id=${encodeURIComponent(f)}"></label>`).join('')}</div>`)]:[]),...pics()],
+  async save(v,s){const log={date:need(v.date,'the day'),...skyVals(v),work:v.work.trim(),problems:v.problems.trim()},files=[...(e.files||[]).filter(f=>!host||later(f)||v['keep-'+f]),...await takeAll(e.jobId,s)];if(!log.work&&!log.problems&&!files.length)throw new Bad('Say what got done, or add a photo.');await put('logs',id,{...log,files},1);if(location.hash.startsWith('#day-'))location.hash='day-'+e.jobId+'_'+log.date}}},
  pour(arg,id){const[jid,yards,when]=String(arg||'').split('|'),e=byId('pours',id)||{jobId:jid||'',date:when||plus(today(),1),time:'07:00',ordered:yards||null},past=[...D.pours].sort((a,b)=>b.date.localeCompare(a.date))[0]||{};return{title:id?'Edit pour':'Plan a pour',del:id&&'pours',id,fields:[
   F('jobId','Job','select',e.jobId,{opts:[['','Pick a job'],...jobOpts()]}),F('what','What is being poured','text',e.what),F('date','Day','date',e.date,{half:1}),F('time','First truck','time',e.time,{half:1}),F('o','','html','<p id="sky" class="small" role="status"></p>'),F('ordered','Yards ordered','num',e.ordered,{half:1}),F('supplier','Supplier','text',e.supplier??past.supplier,{half:1}),
   F('g1','Mix, pump and notes','fold',[e.mix,e.pump&&'pump: '+e.pump].filter(Boolean).map(esc).join(', ')),F('mix','Mix','text',e.mix,{help:'For example: 3500 psi, fiber, 4 inch slump'}),F('pump','Pump company','text',e.pump,{half:1}),F('pumpTime','Pump time','time',e.pumpTime,{half:1}),F('note','Notes','area',e.note)],
@@ -520,6 +522,7 @@ const FORMS={
  event(when,id){const e=byId('events',id)||{date:when||today()};return{title:id?'Edit':'Add to the calendar',del:id&&'events',id,fields:[F('n','','html','<p class="soft small">For a delivery, a meeting or a site visit. Pours and permit inspections show by themselves.</p>'),F('title','What','text',e.title),F('jobId','Job','select',e.jobId||'',{opts:[['','Pick a job'],...jobOpts()]}),F('date','Day','date',e.date,{half:1}),F('time','Time','time',e.time,{half:1}),F('note','Notes','area',e.note)],
   save:(v,s)=>put('events',id||(s.id??=newId('events')),{title:need(v.title,'what it is'),jobId:need(v.jobId,'a job'),date:need(v.date,'the day'),time:v.time,note:v.note.trim()},!!id)}},
  eventEdit:id=>byId('events',id)&&FORMS.event('',id),
+ copy:t=>({title:'Copy for payroll',copy:1,fields:[F('msg','Paste this into a text or email','area',t)]}),
  more(){const n=fleet().filter(m=>gear(m).at===2).length,b=(k,i,t)=>`<button type="button" data-act="go" data-id="${k}">${ic(i)}${t}</button>`;return{title:host?esc(host.me.name):'Menu',info:1,fields:[F('g','','html',`<div class="go-row">${b('equipment','gear','Equipment'+(n?` <span class="tag over">${n} due</span>`:''))}${b('hours','time','Time sheet')}${b('people','more','Settings')}</div>`),F('l','','html',lookRows()),...(host?[F('o','','html',btn('signOut','Sign out'))]:[])]}},
  equipEdit:id=>FORMS.hourEdit(id,'equip'),
  hourEdit(id,k='hours'){const e=byId(k,id);return e&&{title:`${esc(e.name)}: hours`,del:k,fields:[F('jobId','Job','select',e.jobId,{opts:jobOpts()}),F('date','Day','date',e.date,{half:1}),F('hours','Hours','num',e.hours,{half:1}),...(money()?[F('rate','Cost per hour','num',e.rate,{half:1}),F('bill','Charge per hour','num',e.bill,{half:1})]:[]),...(e.note?[F('note','What got done','text',e.note)]:[])],
@@ -603,13 +606,21 @@ function open(kind,id,keep){
   cur={kind,id,spec,s:keep?.s||{}};
   $('#form').innerHTML=`<h2 id="ftitle">${spec.title}</h2><div class="fields">${fields(spec.fields)}</div><p id="ferr" class="bad" role="alert"></p>
   <div class="row act">${spec.info?'':`<button class="go" id="fsave">${spec.copy?'Copy':spec.saveText||'Save'}</button>`}<button type="button" data-act="close">${spec.info?'Close':spec.copy?'Done':'Cancel'}</button>${spec.del?'<button type="button" class="link bad" style="margin-left:auto" data-act="del">Delete</button>':''}</div>`;
-  if(keep)for(const[k,v]of Object.entries(keep.v)){const e=$('#form').elements[k];if(e)e.type==='checkbox'?e.checked=v:e.value=v}
+  if(keep?.ql?.length&&$('#ql'))$('#ql').innerHTML=keep.ql.map(qline).join('');
+  if(keep)cur.dirty=true;if(keep)for(const[k,v]of Object.entries(keep.v)){const e=$('#form').elements[k];if(e&&e.type!=='file'){e.type==='checkbox'?e.checked=v:e.value=v}}
   had();refit();live2();if(!$('#dlg').open)$('#dlg').showModal();$('#dlg').scrollTop=0;
 }
-const close=()=>{cur=null;$('#dlg').close()};
+const close=()=>{cur=null;drop();$('#dlg').close()};
+// What is being typed is kept on this device, so a phone that closes the page (it can, when the camera opens) loses nothing.
+const KEEP=['log','cost','quote','pour','ticket','job','payment','service','extra','permit','logEdit','check','event','type'],drop=()=>{clearTimeout(cur0);try{localStorage.removeItem('jt-draft')}catch{}};let cur0;
+const draft=()=>{try{const d=JSON.parse(mem.get('jt-draft'));return d&&FORMS[d.kind]&&Date.now()-d.at<12*36e5&&d.who===(host?.me.id||'')?d:null}catch{return null}};
+function touch(){if(!cur||cur.spec.info||cur.spec.copy)return;cur.dirty=true;if(!KEEP.includes(cur.kind)||typeof(cur.id??'')!=='string')return;clearTimeout(cur0);const c=cur;cur0=setTimeout(()=>{if(cur!==c)return;mem.set('jt-draft',JSON.stringify({kind:c.kind,id:c.id,v:vals(),ql:[...document.querySelectorAll('.ql')].map(r=>Object.fromEntries([...r.querySelectorAll('[data-q]')].map(i=>[i.dataset.q,i.value]))),s:{id:c.s.id,ids:c.s.ids,log:c.s.log},who:host?.me.id||'',at:Date.now()}))},400)}
+document.addEventListener('input',e=>{if(e.target.closest('#form'))touch()});
+// Leaving a form with something typed in it takes a second press.
+function leave(){if(!cur?.dirty||cur.sure){close();return true}cur.sure=1;const b=$('#form [data-act=close]'),c=cur;b.textContent='Throw it away?';sound('bonk');setTimeout(()=>{if(cur===c){c.sure=0;b.textContent='Cancel'}},4000);return false}
 function had(){
   if(cur?.kind!=='log')return;const v=vals();
-  document.querySelectorAll('[data-had]').forEach(el=>{const n=D.hours.filter(h=>h.personId===el.dataset.had&&h.jobId===v.jobId&&h.date===v.date&&!Object.values(cur.s.ids||{}).includes(h.id)).reduce((s,h)=>s+N(h.hours),0);el.textContent=n?`Already has ${hrs(n)} h on this job that day`:''});
+  document.querySelectorAll('[data-had]').forEach(el=>{const n=[...D.hours,...D.equip].filter(h=>h.personId===el.dataset.had&&h.jobId===v.jobId&&h.date===v.date&&!Object.values(cur.s.ids||{}).includes(h.id)).reduce((s,h)=>s+N(h.hours),0);el.textContent=n?`Already has ${hrs(n)} h on this job that day`:''});
 }
 const fail=t=>{$('#ferr').textContent=t;cheer($('#form'),'bonk')};
 const slow=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'slow'}),15000))]);
@@ -632,7 +643,7 @@ $('#form').addEventListener('submit',async ev=>{
   try{await (me.spec.long||$('#f-file')?.files.length||$('#f-pics')?.files.length?me.spec.save(vals(),me.s):slow((async()=>me.spec.save(vals(),me.s))()));if(cur===me)close();if(!me.spec.quiet)toast('Saved',null,'chime')}catch(e){b.disabled=false;fail(why(e))}
 });
 $('#form').addEventListener('input',()=>{had();live2()});
-$('#dlg').addEventListener('cancel',()=>{cur=null});
+$('#dlg').addEventListener('cancel',e=>{e.preventDefault();leave()});
 // Import and export. The same columns go out and come back in. s text, n number, d date, h time, b yes or no; ! means it has to be there.
 // J job, P person, E machine by name for hours, V machine for service, K kind of cost. The id column lets a file update what it came from.
 const IO={
@@ -713,10 +724,11 @@ document.addEventListener('click',ev=>{
   else if(act==='calM'){calM+=+id;calD='';draw();enter()}else if(act==='calD'){calD=calD===id?'':id;draw();$(`.cal [data-id="${id}"]`)?.focus()}
   else if(act==='tip'){const t=b.nextElementSibling;t.hidden=!t.hidden;b.setAttribute('aria-expanded',!t.hidden)}
   else if(act==='calcPour'){const j=location.hash.startsWith('#job-')?location.hash.slice(5):'';open('pour',j+id)}
+  else if(act==='payroll'){const w=weekDays(),h=D.hours.filter(e=>w.includes(e.date)),t=`Hours for ${nice(w[0])} to ${nice(w[6])}\n`+[...new Set(h.map(e=>e.name))].sort().map(n=>{const l=h.filter(e=>e.name===n),s=l.reduce((a,e)=>a+N(e.hours),0);return `${n}: ${hrs(s)}${s>40?` (${hrs(s-40)} over 40)`:''}  [${w.map(d=>[d,l.filter(e=>e.date===d).reduce((a,e)=>a+N(e.hours),0)]).filter(x=>x[1]).map(([d,v])=>day(d).toLocaleDateString('en-US',{weekday:'short'})+' '+hrs(v)).join(', ')}]`}).join('\n');open('copy',t)}
   else if(act==='wk'){week+=+id;draw()}
-  else if(act==='less'||act==='moreH'){const i=$('#f-p-'+CSS.escape(id)),v=loose(i.value),n=act==='less'?Math.max(0,v-.5):i.value?Math.min(24,v+.5):8;i.value=n||'';sound('tick')}
-  else if(act==='all8'){for(const p of D.people){const i=$('#f-p-'+CSS.escape(p.id));if(i)i.value='8'}sound('tick')}
-  else if(act==='same'){const v=vals(),l=[...D.hours,...D.equip].filter(h=>(!v.jobId||h.jobId===v.jobId)&&h.date<v.date),d=l.map(h=>h.date).sort().pop();if(!d){$('#ferr').textContent='Nothing logged on this job before that day.';return}$('#ferr').textContent='';for(const i of document.querySelectorAll('.who input')){const n=l.filter(h=>h.date===d&&h.personId===i.name.slice(2)).reduce((t,h)=>t+N(h.hours),0);i.value=n||''}sound('tick')}
+  else if(act==='less'||act==='moreH'){const i=$('#f-p-'+CSS.escape(id)),v=loose(i.value),n=act==='less'?Math.max(0,v-.5):i.value?Math.min(24,v+.5):8;i.value=n||'';touch();sound('tick')}
+  else if(act==='all8'){for(const p of D.people){const i=$('#f-p-'+CSS.escape(p.id));if(i)i.value='8'}touch();sound('tick')}
+  else if(act==='same'){const v=vals(),l=[...D.hours,...D.equip].filter(h=>(!v.jobId||h.jobId===v.jobId)&&h.date<v.date),d=l.map(h=>h.date).sort().pop();if(!d){$('#ferr').textContent='Nothing logged on this job before that day.';return}$('#ferr').textContent='';for(const i of document.querySelectorAll('.who input')){const n=l.filter(h=>h.date===d&&h.personId===i.name.slice(2)).reduce((t,h)=>t+N(h.hours),0);i.value=n||''}touch();sound('tick')}
   else if(act==='look'){look(id);draw();if(cur?.kind==='more')open('more');sound('tick')}
   else if(act==='tab'){tab=id;draw();enter();if(id==='files')host?.docs(location.hash.slice(5))}
   else if(act==='quoteOpen')location.hash='quote-'+id;else if(act==='quotes')location.hash='quotes';else if(act==='print')print();
@@ -725,11 +737,11 @@ document.addEventListener('click',ev=>{
   else if(act==='qstat'){const[q,st]=id.split('|');const x=byId('quotes',q),j=byId('jobs',x.jobId),bid=st==='Accepted'&&j?.status==='Bid';(async()=>{await put('quotes',q,{status:st},1);if(bid)await put('jobs',j.id,{price:total(x),status:'Scheduled'},1)})().then(()=>{toast(bid?'Accepted. The job is scheduled at that price':st==='Sent'?'Marked as sent':st);cheer($('#next'),st==='Accepted'?'finish':'chime')}).catch(e=>toast(why(e),null,'bonk'))}
   else if(act==='qprice'){const q=byId('quotes',id),j=byId('jobs',q.jobId);put('jobs',j.id,{price:total(q),status:j.status==='Bid'?'Scheduled':j.status},1).then(()=>toast('Job price updated',null,'chime')).catch(e=>toast(why(e)))}
   else if(act==='studyDel'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete these measurements?'}else db.doc('studies/'+id).delete().catch(e=>toast(why(e)))}
-  else if(act==='close')close();else if(act==='del')remove(b);else if(act==='csv')csv(id);
+  else if(act==='close')leave();else if(act==='draftOpen'){const d=draft();if(d)open(d.kind,d.id,d)}else if(act==='draftDrop'){drop();draw()}else if(act==='del')remove(b);else if(act==='csv')csv(id);
   else if(host?.acts[act])host.acts[act](id,b);else if(FORMS[act])open(act,id);
 });
 const enter=()=>{const v=$('#view');v.classList.remove('in');void v.offsetWidth;v.classList.add('in');clearTimeout(v.t);v.t=setTimeout(()=>v.classList.remove('in'),600)};
-addEventListener('hashchange',()=>{draw();enter();scrollTo(0,0);document.body.classList.remove('down')});
+addEventListener('hashchange',()=>{if($('#dlg').open&&cur&&!$('#fsave')?.disabled){cur=null;$('#dlg').close()}draw();enter();scrollTo(0,0);document.body.classList.remove('down')});
 
 // ---------- data
 async function start(d){
@@ -746,6 +758,8 @@ async function start(d){
   if(!db){clearTimeout(stop);$('#note').textContent='';$('#view').innerHTML=!window.claude?'<div class="card"><h2>The job tracker did not load</h2><p>Check your signal, then open this page again.</p></div>':'<div class="card"><h2>Sign in to see your jobs</h2><p>Open this page while signed in to Claude, with an account it is shared with.</p></div>';return}
   window.claude?.use('downloads').then(x=>{dl=x;draw()}).catch(()=>{});
   const got=new Set(),live=new Set();
+  // If the phone still has an older half of the app, lists it does not know about start empty instead of holding everything up.
+  if(host)setTimeout(()=>{if(!ready&&got.has('jobs')){for(const k of Object.keys(D))got.add(k);ready=true;draw()}},6000);
   for(const k of Object.keys(D))db.collection(k).onSnapshot(s=>{
     D[k]=s.docs.map(x=>({...x.data(),id:x.id}));got.add(k);if(!s.metadata.fromCache)live.add(k);
     const all=Object.keys(D).length;if(got.size===all)ready=true;if(live.size===all){clearTimeout(stop);$('#note').textContent=''}

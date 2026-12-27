@@ -17,6 +17,9 @@ with sync_playwright() as p:
   save=lambda:(g.click('#fsave'),g.wait_for_timeout(60))
   go=lambda k:(g.evaluate(f"location.hash='{k}'"),g.wait_for_timeout(40))
   opens=lambda:g.evaluate("document.querySelectorAll('#form details').forEach(d=>d.open=true)")
+  def shut():
+    g.click('#form [data-act=close]')
+    if g.evaluate("document.querySelector('#dlg').open"):g.click('#form [data-act=close]')
   def person(n,r):
     g.click('[data-act=person].go');g.fill('#f-name',n);g.fill('#f-rate',r);save()
   go('set-people');person('Owner','');person('Foreman','40');person('Helper <b>','80');wide('people')
@@ -33,11 +36,11 @@ with sync_playwright() as p:
   cost('6480','5381',False);cost('1200','5383',True)
   same('left',g.inner_text('.big'),'$7,400')
   g.click('.acts [data-act=add]');g.click('.grid2 [data-act=extra]');g.fill('#f-desc','Longer walk.');g.fill('#f-amount','1000');save()
-  print('waiting left',g.inner_text('.big'));g.click('[data-tab=money]');g.click('[data-act=ask]');print(g.input_value('#f-msg'));g.click('[data-act=close]')
+  print('waiting left',g.inner_text('.big'));g.click('[data-tab=money]');g.click('[data-act=ask]');print(g.input_value('#f-msg'));shut()
   g.click('[data-act=extraEdit]');same('approval fields hidden until needed',g.locator('#f-how').is_visible(),False);g.select_option('#f-status','approved');save();print('err:',g.inner_text('#ferr'));g.fill('#f-how','Pat, text');save()
   g.click('[data-tab=over]');same('approved left',g.inner_text('.big'),'$8,400');wide('job');g.screenshot(path='/tmp/job.png',full_page=True)
   g.click('[data-tab=money]');g.locator('[data-act=costEdit]').first.click();g.click('[data-act=del]');g.wait_for_timeout(60);g.click('[data-tab=over]');x=g.inner_text('.big');g.click('#toast button');g.wait_for_timeout(60);print('del/undo',x,g.inner_text('.big'))
-  g.click('.go[data-act=log]');print('had',g.locator('[data-had]').all_inner_texts());g.click('[data-act=all8]');same('everyone 8',g.locator('.who input').first.input_value(),'8');g.click('[data-act=less] >> nth=0');same('half hour steps',g.locator('.who input').first.input_value(),'7.5');g.fill('#f-date','2031-01-02');g.click('[data-act=same]');same('same as last time',[x.input_value() for x in g.locator('.who input').all()],['20','20','14']);g.click('[data-act=close]')
+  g.click('.go[data-act=log]');print('had',g.locator('[data-had]').all_inner_texts());g.click('[data-act=all8]');same('everyone 8',g.locator('.who input').first.input_value(),'8');g.click('[data-act=less] >> nth=0');same('half hour steps',g.locator('.who input').first.input_value(),'7.5');g.fill('#f-date','2031-01-02');g.click('[data-act=same]');same('same as last time',[x.input_value() for x in g.locator('.who input').all()],['20','20','14']);shut()
   # a pour, its trucks, and the calendar
   g.click('[data-tab=time]');g.click('[data-act=pour]');g.fill('#f-what','Driveway');g.fill('#f-date',g.evaluate('new Date().toLocaleDateString("en-CA")'));g.fill('#f-ordered','20');save()
   def load(y):
@@ -52,10 +55,13 @@ with sync_playwright() as p:
   for k in range(3):g.click('[data-act=stepDone]');g.wait_for_timeout(80)
   same('last step celebrates',[g.evaluate('jtPlayed.at(-1)'),nx()],['finish','All steps are done. Finish the job']);wide('next step');g.click('[data-act=jobStat]');g.wait_for_timeout(80);same('job finished',g.locator('main .tag').first.inner_text(),'Finished')
   g.click('[data-act=job]');g.click('[data-act=del]');g.click('[data-act=del]');g.wait_for_timeout(80);go('jobs');g.click('.job')
+  # typing is not lost by a stray press, or by the phone closing the page
+  g.click('[data-tab=money]');g.click('[data-act=payment]');g.fill('#f-note','Check 88');g.click('#form [data-act=close]');same('a second press is needed',[g.evaluate("document.querySelector('#dlg').open"),g.inner_text('#form [data-act=close]')],[True,'Throw it away?']);g.wait_for_timeout(500);d=g.evaluate("JSON.parse(localStorage.getItem('jt-draft')).v.note");same('kept on the device',d,'Check 88')
+  g.evaluate("location.hash='jobs'");g.wait_for_timeout(80);same('offered again',g.locator('[data-act=draftOpen]').count(),1);wide('draft');g.click('[data-act=draftOpen]');same('comes back',g.input_value('#f-note'),'Check 88');shut();same('gone once thrown away',g.evaluate("localStorage.getItem('jt-draft')"),None);go('jobs');g.click('.job');g.click('[data-tab=money]')
   # a returning customer fills in by itself, and the calculator hands over its yards
-  g.click('[data-act=job]');g.fill('#f-phone','541-555-0100');save();go('jobs');g.click('[data-act=job]');g.fill('#f-client','pat lee');g.locator('#f-client').blur();same('returning customer',g.input_value('#f-phone'),'541-555-0100');g.click('[data-act=close]')
-  go('quotes');g.click('[data-act=calc]');g.fill('#f-l','36');g.fill('#f-w','20');g.fill('#f-t','5');g.click('#cpour');same('calculator starts a pour',g.input_value('#f-ordered'),'12.25');g.click('[data-act=close]');go('people')
-  go('hours');wide('hours');print(g.inner_text('tbody').replace('\n',' | '));g.screenshot(path='/tmp/hours.png',full_page=True)
+  g.click('[data-act=job]');g.fill('#f-phone','541-555-0100');save();go('jobs');g.click('[data-act=job]');g.fill('#f-client','pat lee');g.locator('#f-client').blur();same('returning customer',g.input_value('#f-phone'),'541-555-0100');shut()
+  go('quotes');g.click('[data-act=calc]');g.fill('#f-l','36');g.fill('#f-w','20');g.fill('#f-t','5');g.click('#cpour');same('calculator starts a pour',g.input_value('#f-ordered'),'12.25');shut();go('people')
+  go('hours');wide('hours');g.click('[data-act=payroll]');t=g.input_value('#f-msg');same('payroll text',['Owner: 20' in t,'over 40' in t],[True,False]);shut();print(g.inner_text('tbody').replace('\n',' | '));g.screenshot(path='/tmp/hours.png',full_page=True)
   go('set-people');g.locator('.list [data-act=person]').first.click();g.fill('#f-rate','100');save()
   go('set-import')
   for k in range(4):g.locator('[data-act=csv]').nth(k).click()

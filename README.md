@@ -23,7 +23,7 @@ The same `index.html` also runs as a Claude artifact, without sign-ins or docume
 ## Test
 
 ```
-pip install playwright && playwright install chromium
+pip install playwright pillow && playwright install chromium
 python3 tests/test_app.py
 python3 tests/test_server.py
 ```

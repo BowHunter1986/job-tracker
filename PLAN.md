@@ -14,7 +14,7 @@ One place to run every job, so the owner can see what a job really cost against 
 - [x] Man hours and equipment hours, with cost and charge rates, and a total to invoice from
 - [x] Costs with a photo of the receipt, estimate next to actual, and extras with customer approval
 - [x] Quotes with a price list, a concrete calculator, and a printable page
-- [x] Works with no signal: entries wait on the phone and send later. Files need a signal
+- [x] Works with no signal: entries wait on the phone and send later. Photos and files wait too
 - [x] Can be added to a phone's home screen like an app
 - [x] The phone menu is Jobs, Quotes, Calendar and More. Equipment, Time sheet and Settings are under More. On a wide screen Equipment is in the bar and the rest is under the initials. Each job in progress has Log work and Log expense on its card
 - [x] Job types, each with a starter checklist the owner can edit. A new job gets its list by itself, and every job shows its next step with a Done button
@@ -51,7 +51,7 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 1. Connect Dropbox, then try one real job from start to finish
 2. Connect Claude and compare its measurements with a tape on three jobs
 3. Connect QuickBooks and send one test quote to the owner's own email
-4. A text or email to the owner when a customer approves. Today it only shows under Needs you
+4. Send a test email alert and see that it arrives, in Settings, under Email alerts. They are off until an owner turns them on
 5. Photos marked before, during and after, and drawing on a photo
 6. Spanish screens, if the crew wants them
 
@@ -59,9 +59,13 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 
 Taken from the company logo. Orange is an accent only: the main buttons and money spent. Backgrounds are white, black and concrete grey. Headings use Barlow Condensed, like the logo's lettering. Check changes in both light and dark.
 
+## No lost work
+
+What is typed in a form is kept on the phone until it is saved, so it comes back if the phone closes the page. Leaving a form with something typed takes a second press. Photos are made smaller before they are sent (2560 pixels on the long side), and ones the phone names IMG_1234 are named by date and time instead.
+
 ## Known limits
 
-- Files and photos cannot be added without a signal
+- Photos added with no signal wait on that phone until it has one. Signing out first loses them, and the app warns about that
 - QuickBooks stays the official books, and the CPA keeps payroll
 - Once an invoice is made, change it in QuickBooks
 

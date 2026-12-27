@@ -10,7 +10,7 @@ async function call(a, body = {}) {
   let j; try { j = await r.json(); } catch { throw { code: 'unavailable', message: 'The website did not answer. Try again.' }; }
   if (r.ok) return j;
   if (r.status === 401 && a !== 'state') { try { localStorage.removeItem('jt-cache'); } catch { } location.reload(); }
-  throw { code: 'refused', message: j.error || 'That did not work.' };
+  throw { code: 'refused', status: r.status, message: j.error || 'That did not work.' };
 }
 
 export async function connect(app) {
@@ -18,7 +18,7 @@ export async function connect(app) {
   for (const [rel, href] of [['manifest', 'manifest.json'], ['apple-touch-icon', 'icon-180.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l); }
   navigator.serviceWorker?.register('sw.js').catch(() => {});
   // The last copy stays on this phone so the app opens with no signal. Signing out clears it.
-  const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }, clear: () => { for (const k of ['jt-cache', 'jt-queue', 'jt-wx']) try { localStorage.removeItem(k); } catch { } } };
+  const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }, clear: () => { for (const k of ['jt-cache', 'jt-queue', 'jt-wx', 'jt-draft']) try { localStorage.removeItem(k); } catch { } } };
   const kept = store.get('jt-cache'); let st;
   try { st = await call('state'); } catch (x) { if (x.code !== 'unavailable' || !kept) throw x; st = { ...kept.st, user: kept.user }; }
   const form = (title, text, fields, button, submit) => new Promise(done => {
@@ -57,13 +57,40 @@ export async function connect(app) {
   let rev = null, busy = null, late = 0;
   const snap = k => ({ docs: (snaps[k] || []).map(d => ({ id: d.id, exists: true, data: () => d.data })), metadata: { fromCache: false } });
   // Entries made with no signal wait here and go in order once there is one. Ids are made on the phone, so nothing is saved twice.
-  let queue = store.get('jt-queue') || [];
-  const keep = () => store.set('jt-queue', queue), waiting = () => app.note(queue.length ? `${queue.length} ${queue.length > 1 ? 'entries' : 'entry'} saved on this phone. Will send when there is signal.` : '');
+  let queue = store.get('jt-queue') || [], held = 0;
+  // Photos taken with no signal wait in the phone's own database, because they are too big for the list above.
+  const box1 = (mode, f) => new Promise((ok, no) => { const o = indexedDB.open('jt-files', 1); o.onupgradeneeded = () => o.result.createObjectStore('files', { keyPath: 'id' }); o.onerror = () => no(o.error); o.onsuccess = () => { const d = o.result, t = d.transaction('files', mode), q = f(t.objectStore('files')); t.oncomplete = () => { d.close(); ok(q?.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; }; });
+  const files = async () => { try { return (await box1('readonly', s => s.getAll())).filter(x => x.user === st.user.id); } catch { return []; } };
+  async function hold1(job, type, file, loose) { const id = 'wait-' + uid(); await box1('readwrite', s => s.put({ id, user: st.user.id, job, type, file, name: file.name, loose, at: Date.now() })); held++; waiting(); return id; }
+  let sending = false;
+  async function sendHeld() {
+    if (sending || !st.dropbox) return; sending = true;
+    try {
+      for (const x of await files()) {
+        if (!x.real) {
+          try { x.real = await one(x.job, x.type, new File([x.file], x.name, { type: x.file.type }), () => {}); }
+          catch (e) { if (e.code !== 'refused' || e.status >= 500 || e.status === 429 || e.status === 409) break; toast('One photo was not accepted: ' + e.message, null, 'bonk'); await box1('readwrite', s => s.delete(x.id)); continue; }
+          await box1('readwrite', s => s.put({ ...x, file: null }));
+        }
+        let put = x.loose;                         // point the entry it belongs to at the real file
+        for (const [coll, k] of [['costs', 'fileId'], ['permits', 'fileId'], ['tickets', 'fileId'], ['logs', 'files']]) for (const d of snaps[coll] || []) {
+          const v = d.data[k]; if (v !== x.id && !(Array.isArray(v) && v.includes(x.id))) continue;
+          await call('write', { op: 'update', coll, id: d.id, data: { [k]: Array.isArray(v) ? v.map(y => y === x.id ? x.real : y) : x.real } }); put = true; rev = null;
+          if (Array.isArray(v)) d.data[k] = v.map(y => y === x.id ? x.real : y);
+        }
+        if (put || Date.now() - x.at > 864e5) await box1('readwrite', s => s.delete(x.id));
+      }
+    } catch { }
+    held = (await files()).filter(x => x.file).length; sending = false; waiting();
+  }
+  files().then(l => { held = l.length; if (held) waiting(); });
+  const keep = () => store.set('jt-queue', queue), waiting = () => { const n = (c, a, b) => c && `${c} ${c > 1 ? b : a}`, l = [n(queue.length, 'entry', 'entries'), n(held, 'photo', 'photos')].filter(Boolean); app.note(l.length ? `${l.join(' and ')} saved on this phone. Will send when there is signal.` : ''); };
   function local({ op, coll, id, data }) {
     const l = [...(snaps[coll] || [])], i = l.findIndex(d => d.id === id);
     if (op === 'delete') { if (i >= 0) l.splice(i, 1); } else { const d = { id, data: { ...(op === 'update' && i >= 0 ? l[i].data : {}), ...data } }; i >= 0 ? l[i] = d : l.push(d); }
     snaps[coll] = l; (subs[coll] || []).forEach(f => f(snap(coll)));
   }
+  queue.forEach(local);                          // still show what is waiting when the app is opened again with no signal
   async function flush() {
     while (queue.length) {
       try { await call('write', queue[0]); } catch (x) { if (x.code === 'unavailable') { waiting(); throw x; } toast('One entry was not accepted: ' + x.message); rev = null; }
@@ -72,19 +99,19 @@ export async function connect(app) {
   }
   async function pull() {
     await flush();
-    const j = await call('pull', { since: rev }); late = 0; app.note('');
+    const j = await call('pull', { since: rev }); late = 0; waiting(); if (held) setTimeout(sendHeld);
     if (!j.docs) return;
     rev = j.rev; const was = JSON.stringify([me.admin, me.money]); Object.assign(me, j.user); if (JSON.stringify([me.admin, me.money]) !== was) location.reload();
     for (const k of COLLS) { snaps[k] = j.docs[k]; }
     for (const k of COLLS) (subs[k] || []).forEach(f => f(snap(k)));
     store.set('jt-cache', { user: me, st: { dropbox: st.dropbox, claude: st.claude, quickbooks: st.quickbooks }, docs: snaps });
   }
-  const refresh = () => busy ||= pull().catch(() => { if (queue.length) waiting(); else if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
+  const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const refresh = () => busy ||= pull().catch(() => { if (queue.length || held) waiting(); else if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
   const write = async (op, p, data) => { const [coll, id] = p.split('/'); const e = { op, coll, id, data };
     if (queue.length) { queue.push(e); keep(); local(e); refresh(); return; }
     try { await call('write', e); } catch (x) { if (x.code !== 'unavailable') throw x; queue.push(e); keep(); local(e); waiting(); return; }
     if (busy) await busy; await refresh(); };
-  const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
   const doc = p => ({ id: p.split('/')[1], set: d => write('set', p, d), update: d => write('update', p, d), delete: () => write('delete', p) });
   const db = { doc, collection: k => ({ doc: () => doc(k + '/' + uid()), onSnapshot: f => { (subs[k] ||= []).push(f); if (snaps[k]) f(snap(k)); else refresh(); } }) };
   setTimeout(refresh);                           // the kept copy shows first; get anything new right away
@@ -128,22 +155,35 @@ export async function connect(app) {
     while (pos < f.size) {
       say(Math.round(pos / f.size * 100) + '%');
       try { pos = (await call(`upload_chunk&id=${s.id}&pos=${pos}`, f.slice(pos, pos + s.chunk))).pos; tries = 0; }
-      catch (x) { if (x.code !== 'unavailable' || ++tries > 5) throw x; say('waiting for signal'); await new Promise(r => setTimeout(r, 3000 * tries)); }
+      catch (x) { if (x.code !== 'unavailable' || ++tries > (navigator.onLine ? 5 : 0)) throw x; say('waiting for signal'); await new Promise(r => setTimeout(r, 3000 * tries)); }
     }
     return (await call('upload_finish', { id: s.id })).id;
   }
+  // Phone photos are far bigger than a job record needs. Smaller ones send in seconds on one bar of signal.
+  async function shrink(f, type) {
+    const d = new Date(f.lastModified || Date.now()), p = n => String(n).padStart(2, '0'), plain = /^(image|img|photo|pxl|dsc|camera)?[ _-]*[\d_-]*\.\w+$/i.test(f.name), stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`;
+    if (!['photos', 'receipts'].includes(type) || !/^image\//.test(f.type)) return f;
+    let out = f;
+    if (f.size > 1.2e6) try {
+      const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 2560 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close?.();
+      const s = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); if (s && s.size < f.size) out = s;
+    } catch { }
+    if (out === f && !plain) return f;
+    const ext = out === f ? f.name.match(/\.\w+$/)[0] : '.jpg'; return new File([out], (plain ? `${stamp} photo` : f.name.replace(/\.\w+$/, '')) + ext, { type: out.type, lastModified: f.lastModified });
+  }
   async function send(job, type, list) {
-    const say = t => { up = t; const e = $('#upmsg'); if (e) e.textContent = t; }, bad = []; let n = 0;
+    let later = 0; const say = t => { up = t; const e = $('#upmsg'); if (e) e.textContent = t; }, bad = []; let n = 0;
     addEventListener('beforeunload', hold);
     for (const f of list) {
       n++;
       try {
-        await one(job, type, f, t => say(`Uploading ${n} of ${list.length}: ${f.name}, ${t}`));
+        const g = await shrink(f, type);
+        try { if (later) throw { code: 'unavailable' }; await one(job, type, g, t => say(`Uploading ${n} of ${list.length}, ${t}`)); } catch (x) { if (x.code !== 'unavailable') throw x; await hold1(job, type, g, true); later++; }
       } catch (x) { bad.push(`${f.name}: ${x.message}`); }
     }
-    removeEventListener('beforeunload', hold); say(bad.length ? 'Not uploaded. ' + bad.join(' ') : ''); if (bad.length < list.length) toast('Uploaded'); await load(job); up = bad.length ? up : '';
+    removeEventListener('beforeunload', hold); say(bad.length ? 'Not uploaded. ' + bad.join(' ') : ''); if (later) toast(`${later > 1 ? later + ' files' : 'It'} will send when there is signal`, null, 'chime'); else if (bad.length < list.length) toast('Uploaded', null, 'chime'); else sound1(); await load(job); up = bad.length ? up : '';
   }
-  const hold = e => e.preventDefault();
+  const hold = e => e.preventDefault(), sound1 = () => toast('Not uploaded', null, 'bonk');
 
   // ---------- sign-ins and Dropbox settings (owner)
   let users = null, box = null;
@@ -188,10 +228,12 @@ export async function connect(app) {
   function status() {
     if (me.admin && !users) setTimeout(loadUsers); else if (me.admin && !links && !lbusy) setTimeout(loadLinks);
     const one = (k, on) => { const t = links?.tests?.[k]; return !on ? ['new', 'Not connected'] : testing.has(k) ? ['info', 'Testing'] : t && !t.ok ? ['alert', 'Not working'] : t ? ['ok', 'Working'] : ['info', 'Connected']; };
-    return { people: users && `${users.filter(u => u.on).length} ${users.filter(u => u.on).length === 1 ? 'person' : 'people'}`, dropbox: one('dropbox', st.dropbox), claude: one('claude', st.claude), quickbooks: links?.qb && !links.item ? ['warn', 'Pick an item'] : one('quickbooks', st.quickbooks), feed: st.feed ? ['ok', 'Link is on'] : ['new', 'Off'] };
+    return { people: users && `${users.filter(u => u.on).length} ${users.filter(u => u.on).length === 1 ? 'person' : 'people'}`, dropbox: one('dropbox', st.dropbox), claude: one('claude', st.claude), quickbooks: links?.qb && !links.item ? ['warn', 'Pick an item'] : one('quickbooks', st.quickbooks), alerts: links ? links.notify ? ['ok', 'On'] : ['new', 'Off'] : ['info', 'Checking'], feed: st.feed ? ['ok', 'Link is on'] : ['new', 'Off'] };
   }
   // The calendar link: read only, for Google, Apple or Outlook.
   let feed = '';
+  const alertCard = () => { if (!links) { setTimeout(loadLinks); return '<section class="card"><p class="soft">Loading…</p></section>'; } return `<section class="card"><label class="chk"><input type="checkbox" id="notify"${links.notify ? ' checked' : ''}>Email the owners when a customer answers</label><p class="soft small" style="margin-top:6px">One email each time a customer approves or turns down a quote or extra work, to every owner's sign-in email. Send yourself a test first, and look in spam if it does not show up.</p><div class="row" style="margin-top:12px"><button type="button" data-act="alertTest">Send me a test</button></div></section>`; };
+  document.addEventListener('change', async e => { if (e.target.id !== 'notify') return; const on = e.target.checked; try { await call('notify', { on }); links.notify = on; } catch (x) { e.target.checked = !on; toast(x.message, null, 'bonk'); } });
   const calCard = () => `<section class="card"><h2>Google Calendar</h2><p class="soft" style="margin-top:6px">Shows jobs, pours, pump times and inspections in your own calendar, with no prices. It goes one way: make changes here, not in Google. Google checks for changes on its own schedule, often every several hours, so trust this app on pour day.</p>
     ${feed ? `<label style="margin-top:14px">Your private link<input id="feedurl" readonly value="${esc(feed)}"></label><div class="row" style="margin-top:10px"><button type="button" class="go" data-act="feedCopy">Copy the link</button><a class="btn" href="${esc(feed.replace(/^https?/, 'webcal'))}">Add on iPhone</a></div><ol style="padding-left:22px"><li>On a computer, open Google Calendar.</li><li>Next to Other calendars, press +, then From URL.</li><li>Paste the link and press Add calendar. It shows on your phone too.</li></ol><p class="small soft">Copy it now. It is not shown again. Anyone who has it can see your schedule.</p>` : ''}
     <div class="row" style="margin-top:14px">${feed ? '' : `<button type="button" class="${st.feed ? '' : 'go'}" data-act="feedMake">${st.feed ? 'Make a new link' : 'Get my calendar link'}</button>`}${st.feed ? '<button type="button" class="link bad" data-act="feedOff">Turn it off</button>' : ''}</div></section>`;
@@ -250,7 +292,9 @@ export async function connect(app) {
     async dropbox(id, b) { b.disabled = true; try { location.href = (await call('dropbox_start', { back })).url; } catch (x) { b.disabled = false; toast(x.message); } },
     qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true),
     async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
-    async signOut(id, b) { if (queue.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); location.replace('./'); location.reload(); },
+    async signOut(id, b) { if ((queue.length || held) && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); try { await box1('readwrite', s => s.clear()); } catch { } location.replace('./'); location.reload(); },
+    async alertTest(id, b) { b.disabled = true; try { toast('Sent to ' + (await call('notify_test')).to, null, 'chime'); } catch (x) { toast(x.message, null, 'bonk'); } b.disabled = false; },
+    async qbPaid(id, b) { b.disabled = true; try { const r = await call('qb_paid', { job: id }); await refresh(); toast(r.added ? `Added $${r.added.toLocaleString('en-US')} from QuickBooks` : 'Nothing new in QuickBooks', null, r.added ? 'chime' : 'tick'); } catch (x) { toast(x.message, null, 'bonk'); } b.disabled = false; },
     async feedMake(id, b) { if (st.feed && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'The old link will stop working. Make a new one?'; return; } b.disabled = true; try { feed = `${back.replace(/[^/]*$/, '')}api.php?a=calendar&k=${(await call('feed_make')).token}`; st.feed = true; toast('Calendar link is on', null, 'chime'); } catch (x) { toast(x.message, null, 'bonk'); } draw(); },
     async feedCopy() { try { await navigator.clipboard.writeText(feed); toast('Copied', null, 'tick'); } catch { $('#feedurl').select(); toast('Press and hold the link to copy it'); } },
     async feedOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Turn off the link?'; return; } try { await call('feed_off'); st.feed = false; feed = ''; toast('That link no longer works', null, 'untick'); } catch (x) { toast(x.message, null, 'bonk'); } draw(); },
@@ -272,6 +316,6 @@ export async function connect(app) {
     async dropOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect Dropbox?'; return; } try { await call('dropbox_off'); st.dropbox = false; await loadUsers(); loadLinks(); } catch (x) { toast(x.message); } },
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
-  const attach = async (job, type, f, say) => { const id = await one(job, type, f, say); setTimeout(() => load(job)); return id; };
-  return { db, dl, me, docs, conns: outside, status, calCard, wx: () => wx.days || {}, admin, acts, attach, dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }

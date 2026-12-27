@@ -2,7 +2,7 @@
 import http.server, json, os, re, socketserver, subprocess, tempfile, threading, time, urllib.request, urllib.error, urllib.parse, http.cookiejar
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-AI, QB = [], []; DAY = time.strftime('%Y-%m-%d')
+AI, QB = [], []; PAID, TOK = [0], [0, 0]; DAY = time.strftime('%Y-%m-%d')
 BOX, SES, N = {}, {}, [0]          # path_lower -> entry
 def nid(): N[0] += 1; return f'id:f{N[0]:06d}aa'
 def full(p):
@@ -30,10 +30,12 @@ class Dbx(http.server.BaseHTTPRequestHandler):
             if ' Item ' in q['query'][0]: return self.out(200, {'QueryResponse': {'Item': [{'Id': '7', 'Name': 'Concrete', 'Type': 'Service'}, {'Id': '8', 'Name': 'Cat', 'Type': 'Category'}]}})
             return self.out(200, {'QueryResponse': {}})
         if k[0] == 'companyinfo': return self.out(200, {'CompanyInfo': {'CompanyName': 'Test & Co'}})
+        if k[0] == 'invoice' and len(k) == 2: return self.out(200, {'Invoice': {'Id': k[1], 'TotalAmt': 7560, 'Balance': 7560 - PAID[0]}})
         t = k[0].capitalize(); self.out(200, {t: {'Id': {'customer': '55', 'estimate': '900', 'invoice': '901'}[k[0]], 'SyncToken': '0'}})
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))); k = self.path
-        if k == '/qb/token': return self.out(200, {'access_token': 'QA', 'refresh_token': 'QR', 'expires_in': 3600})
+        if k == '/qb/revoke': TOK[1] += 1; return self.out(200, {})
+        if k == '/qb/token': TOK[0] += 1; return self.out(200, {'access_token': 'QA', 'refresh_token': 'QR', 'expires_in': 3600})
         if k.startswith('/v3/') or k.startswith('/qb/v3/'): self.path = k.replace('/qb', '', 1) if k.startswith('/qb') else k; return self.qb(json.loads(body or '{}'))
         if k == '/claude':
             m = json.loads(body)
@@ -77,7 +79,7 @@ json.dump([{'coll': 'jobs', 'id': 'j1', 'data': {'name': 'North slab', 'status':
            {'coll': 'machines', 'id': 'm1', 'data': {'name': 'Loader', 'rate': 30, 'bill': 120, 'active': True, 'order': 1}},
            {'coll': 'costs', 'id': 'c1', 'data': {'jobId': 'j1', 'amount': 1200, 'cat': '5383', 'billIn': True}}], open(tmp + '/import.json', 'w'))
 import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); PP = s.getsockname()[1]; s.close()
-php = subprocess.Popen(['php', '-S', f'127.0.0.1:{PP}', '-t', ROOT], env={**os.environ, 'JT_PRIVATE': tmp, 'JT_DROPBOX': f'http://127.0.0.1:{DP}', 'JT_WX': f'http://127.0.0.1:{DP}', 'JT_CLAUDE': f'http://127.0.0.1:{DP}/claude', 'JT_QB': f'http://127.0.0.1:{DP}/qb', 'PHP_CLI_SERVER_WORKERS': '4'}, stderr=open(tmp + '/log', 'w'))
+php = subprocess.Popen(['php', '-S', f'127.0.0.1:{PP}', '-t', ROOT], env={**os.environ, 'JT_PRIVATE': tmp, 'JT_DROPBOX': f'http://127.0.0.1:{DP}', 'JT_MAIL': tmp + '/mail', 'JT_WX': f'http://127.0.0.1:{DP}', 'JT_CLAUDE': f'http://127.0.0.1:{DP}/claude', 'JT_QB': f'http://127.0.0.1:{DP}/qb', 'PHP_CLI_SERVER_WORKERS': '4'}, stderr=open(tmp + '/log', 'w'))
 BASE = f'http://127.0.0.1:{PP}/'
 class C:
     def __init__(s): s.o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -171,6 +173,12 @@ try:
     ok('amounts and email are right', e['Line'][0]['Amount'] == 7560 and e['CustomerRef']['value'] == '55' and 'Id' not in e and snd[0]['sendTo'] == ['pat@x.co'] and "Pat O\\'Neil" in QB[0][1]['query'][0], QB)
     boss('qb_quote', {'id': 'q9', 'what': 'Invoice'}); boss('qb_quote', {'id': 'q9', 'what': 'Invoice'}); iv = [b for k, q, b in QB if k == ['invoice']]
     ok('one invoice only, linked to the estimate', len(iv) == 1 and iv[0]['LinkedTxn'][0]['TxnId'] == '900')
+    pays = lambda: [d['data']['amount'] for d in boss('pull')[1]['docs']['payments']]
+    ok('QuickBooks payments: owner only, and nothing yet', lead('qb_paid', {'job': 'j1'})[0] == 403 and boss('qb_paid', {'job': 'j2'})[0] == 400 and boss('qb_paid', {'job': 'j1'})[1]['added'] == 0 and pays() == [])
+    PAID[0] = 2005; one1 = boss('qb_paid', {'job': 'j1'})[1]; two1 = boss('qb_paid', {'job': 'j1'})[1]; PAID[0] = 7560; three1 = boss('qb_paid', {'job': 'j1'})[1]
+    ok('QuickBooks payments are added once, less what was already logged', (one1['added'], two1['added'], three1['added']) == (2000, 0, 5555) and pays() == [7555], (one1, two1, three1, pays())); w(boss, 'delete', 'payments', 'qb-j1')
+    import sqlite3; z = sqlite3.connect(tmp + '/tracker.sqlite'); z.execute("UPDATE settings SET v='1' WHERE k='qb_exp'"); z.commit(); z.close(); n0 = TOK[0]
+    th = [threading.Thread(target=boss, args=('test', {'what': 'quickbooks'})) for _ in range(4)]; [t.start() for t in th]; [t.join() for t in th]; ok('four people at once renew the QuickBooks key only once', TOK[0] == n0 + 1, TOK)
     b = boss('user_save', {'id': cid, 'name': 'crew', 'email': 'crew@x.co', 'on': False, 'jobs': []}); ok('turning off a sign-in ends it', crew('pull')[0] == 401 and C()('login', {'email': 'crew@x.co', 'password': PW})[0] == 403)
     bk = [e for e in BOX.values() if 'backups' in e['path_lower'] and e['.tag'] == 'file']
     qx = [d['id'] for d in boss('pull')[1]['docs']['quotes'] if d['data']['jobId'] == 'j1'][:1]; fx = [f['id'] for f in boss('files', {'job': 'j1'})[1]]
@@ -193,8 +201,10 @@ try:
     one = lambda coll, i: next(d['data'] for d in boss('pull')[1]['docs'][coll] if d['id'] == i)
     ok('an approval marks the quote and prices the bid', A(anon, 'quotes', 0, 'Pat  Lee')[1]['state'] == 'yes' and one('quotes', 'a1')['status'] == 'Accepted' and one('quotes', 'a1')['answer']['name'] == 'Pat Lee' and (one('jobs', 'j5')['price'], one('jobs', 'j5')['status']) == (7560, 'Scheduled'), one('quotes', 'a1'))
     ok('only one answer counts', A(anon, 'quotes', 0, 'Someone', False)[0] == 409 and one('quotes', 'a1')['status'] == 'Accepted')
+    ok('no emails until an owner turns them on', not os.path.exists(tmp + '/mail') and lead('notify', {'on': True})[0] == 403 and boss('notify', {'on': True})[0] == 200)
     w(boss, 'update', 'extras', 'e1', {'amount': 800}); ok('a changed price cannot be approved from the old link', A(anon, 'extras', 0, 'Pat Lee')[0] == 409 and one('extras', 'e1')['status'] == 'waiting' and 'answer' not in one('extras', 'e1'))
     ok('an extra can be turned down', A(anon, 'extras', 1, 'Pat Lee', False)[0] == 200 and one('extras', 'e2')['status'] == 'declined' and one('extras', 'e2')['how'] == 'Pat Lee, online')
+    ml = [json.loads(x) for x in open(tmp + '/mail')]; ok('then owners get one when a customer answers', len(ml) == 1 and ml[0][0] == 'boss@x.co' and ml[0][1] == 'Pat Lee turned down extra work for New bid' and '$900.00' in ml[0][2], ml); boss('notify', {'on': False})
     w(boss, 'update', 'quotes', 'a1', {'title': 'x', 'answer': {'yes': False}}); keep = one('quotes', 'a1'); w(boss, 'delete', 'quotes', 'a1'); w(boss, 'set', 'quotes', 'a1', {k: x for k, x in keep.items() if k != 'answer'}); ok('an approval cannot be edited, and survives delete and Undo', keep['answer']['yes'] and one('quotes', 'a1')['answer'] == keep['answer'], one('quotes', 'a1'))
     ok('the link list says who approved', boss('shares', {'job': 'j5'})[1][0]['answers'][0]['name'] == 'Pat Lee')
     import sqlite3; z = sqlite3.connect(tmp + '/tracker.sqlite'); w(boss, 'set', 'extras', 'e3', {'jobId': 'j5', 'desc': 'Late', 'amount': 1, 'status': 'waiting'}); tk = boss('share_make', {'job': 'j5', 'extras': ['e3']})[1]['token']; z.execute('UPDATE shares SET at=at-31*86400'); z.commit(); ok('approving stops after 30 days, the link still opens', A(anon, 'extras', 0, 'Pat Lee')[0] == 409 and anon('shared', {'t': tk})[1]['extras'][0]['state'] == 'late')
@@ -231,6 +241,12 @@ try:
         go('job-j1'); g.click('.acts [data-act=add]'); shot('add'); g.click('[data-act=close]'); g.click('.go[data-act=log]'); ok('page: log the day lists crew and machines', g.locator('.who').count() == 2); g.select_option('#f-jobId', 'j1')
         g.context.set_offline(True); g.locator('.who input').first.fill('6'); g.click('#fsave'); g.wait_for_selector('text=saved on this phone', timeout=8000); go('hours'); g.wait_for_selector('main >> text=6 h', timeout=5000); ok('page: hours saved with no signal', True); W.append(wide()); shot('offline')
         g.context.set_offline(False); g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('page: they send once the signal is back', [h['data']['hours'] for h in boss('pull')[1]['docs']['hours'] if h['data']['hours'] == 6] == [6] and g.inner_text('#note') == '')
+        # a receipt photographed with no signal
+        g.context.set_offline(True); go('job-j1'); g.click('.acts [data-act=add]'); g.click('.grid2 [data-act=cost]'); g.fill('#f-amount', '12'); g.fill('#f-note', 'Offline nails'); g.set_input_files('#f-file', {'name': 'IMG_0042.jpg', 'mimeType': 'image/jpeg', 'buffer': b'offline-bytes'}); g.click('#fsave'); g.wait_for_selector('#dlg', state='hidden'); g.click('[data-tab=money]'); g.wait_for_selector('main >> text=Photo waiting'); ok('page: a receipt photo is kept with no signal', '1 entry and 1 photo saved on this phone' in g.inner_text('#note'), g.inner_text('#note')); W.append(wide())
+        g.reload(); g.click('[data-tab=money]'); g.wait_for_selector('main >> text=Photo waiting'); g.context.set_offline(False); g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_selector('main >> text=Photo waiting', state='detached', timeout=20000); g.wait_for_timeout(600)
+        rc = next(d['data'] for d in boss('pull')[1]['docs']['costs'] if d['data'].get('note') == 'Offline nails'); up1 = next((e for e in BOX.values() if e['id'] == rc['fileId']), None); ok('page: it sends itself later and lands on the right expense', up1 and up1['_'] == b'offline-bytes' and '07 receipts/20' in up1['path_lower'] and up1['name'].endswith(' photo.jpg') and g.inner_text('#note') == '', (rc, up1 and up1['path_lower'], g.inner_text('#note')))
+        # a big phone photo gets smaller
+        import io; from PIL import Image; bio = io.BytesIO(); Image.effect_noise((4000, 3000), 90).convert('RGB').save(bio, 'JPEG', quality=92); g.click('[data-tab=files]'); g.click('main [data-act=upload]'); g.set_input_files('#f-files', {'name': 'image.jpg', 'mimeType': 'image/jpeg', 'buffer': bio.getvalue()}); g.click('#fsave'); g.wait_for_selector('#toast >> text=Uploaded', timeout=30000); bp = [e for e in BOX.values() if e['.tag'] == 'file' and '04 photos/20' in e['path_lower']][-1]; im = Image.open(io.BytesIO(bp['_'])); ok('page: a big photo is made smaller before sending', im.size == (2560, 1920) and len(bp['_']) < len(bio.getvalue()), im.size)
         go('jobs'); shot('jobs'); go('set-device'); g.click('[data-act=look][data-id=dark]'); go('jobs'); ok('page: dark mode stays on', g.evaluate('document.documentElement.dataset.theme') == 'dark'); shot('darkjobs'); g.click('.job'); g.click('[data-tab=over]'); shot('darkover'); g.reload(); g.wait_for_selector('.big'); ok('page: dark after reopening', g.evaluate('getComputedStyle(document.body).backgroundColor') == 'rgb(20, 20, 20)'); go('set-device'); g.click('[data-act=look][data-id=light]'); go('people'); shot('more'); go('jobs'); g.set_viewport_size({'width': 1200, 'height': 800}); shot('desktop'); g.set_viewport_size({'width': 375, 'height': 760})
         import sqlite3; z = sqlite3.connect(tmp + '/tracker.sqlite'); z.execute('DELETE FROM fails'); z.commit(); z.close()
         g = br.new_context(viewport={'width': 375, 'height': 1500}).new_page(); g.on('pageerror', lambda e: errs.append(str(e)))
@@ -253,8 +269,9 @@ try:
         g.click('[data-act=close]'); w(boss, 'set', 'pours', 'p7', {'jobId': 'j1', 'date': DAY, 'what': 'Walk <b>x</b>', 'time': '07:00', 'ordered': 12}); g.reload(); go('jobs'); g.wait_for_selector('main >> text=Show all', timeout=8000); g.click('[data-act=allTodo]'); g.wait_for_selector('main >> text=approved online', timeout=8000); g.wait_for_selector('main >> text=80% chance of rain', timeout=8000); ok('page: the first page shows the approval and warns about rain on a pour', True); W.append(wide()); g.wait_for_timeout(700); g.screenshot(path=f'{SHOTS}/first.png', full_page=True)
         go('job-j1'); g.click('.go[data-act=log]'); g.fill('#f-work', 'Poured the walk'); g.set_input_files('#f-pics', [{'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': b'abc'}, {'name': 'b.jpg', 'mimeType': 'image/jpeg', 'buffer': b'abcd'}]); ok('page: the forecast fills in the weather', g.input_value('#f-weather') == 'Rain' and g.input_value('#f-hi') == '52'); W.append(wide()); g.wait_for_timeout(400); g.screenshot(path=f'{SHOTS}/logday.png'); g.click('#fsave'); g.wait_for_selector('#dlg', state='hidden'); go('day-j1_' + DAY); g.wait_for_selector('.pics.day img'); ok('page: a day report with two photos', g.locator('.pics.day img').count() == 2 and 'Poured the walk' in g.inner_text('.sheet')); W.append(wide())
         go('calendar'); g.wait_for_timeout(700); W.append(wide()); g.screenshot(path=f'{SHOTS}/calendar.png', full_page=True); ok('page: the pour is on the calendar', 'Walk <b>x</b>' in g.inner_text('main')); g.click('nav .p'); g.wait_for_timeout(300); g.screenshot(path=f'{SHOTS}/moremenu.png'); ok('page: four buttons in the phone bar, the rest under More', g.locator('nav a:visible, nav button:visible').all_inner_texts() == ['Jobs', 'Quotes', 'Calendar', 'More'] and g.locator('.go-row button').count() == 3 and not g.locator('#acct').is_visible(), g.locator('nav a:visible, nav button:visible').all_inner_texts()); g.click('.go-row [data-id=hours]'); ok('page: and goes there', g.evaluate('location.hash') == '#hours')
-        g.set_viewport_size({'width': 320, 'height': 640}); [(go(k), W.append(wide())) for k in ['jobs', 'calendar', 'hours', 'quotes', 'equipment', 'people', 'set-calendar', 'set-connections', 'set-signins', 'set-types', 'owed', 'job-j1']]; go('people'); g.wait_for_timeout(500); g.screenshot(path=f'{SHOTS}/settings320.png'); g.set_viewport_size({'width': 1200, 'height': 900}); go('jobs'); g.wait_for_timeout(700); g.screenshot(path=f'{SHOTS}/desk.png'); ok('page: the menu moves into the header on a wide screen', g.locator('header nav a:visible').count() == 4 and g.locator('#acct').is_visible() and not g.locator('nav .p').is_visible()); W.append(wide()); g.set_viewport_size({'width': 375, 'height': 760}); go('job-j1')
+        g.set_viewport_size({'width': 320, 'height': 640}); [(go(k), W.append(wide())) for k in ['jobs', 'calendar', 'hours', 'quotes', 'equipment', 'people', 'set-calendar', 'set-connections', 'set-signins', 'set-types', 'set-alerts', 'owed', 'job-j1']]; go('people'); g.wait_for_timeout(500); g.screenshot(path=f'{SHOTS}/settings320.png'); g.set_viewport_size({'width': 1200, 'height': 900}); go('jobs'); g.wait_for_timeout(700); g.screenshot(path=f'{SHOTS}/desk.png'); ok('page: the menu moves into the header on a wide screen', g.locator('header nav a:visible').count() == 4 and g.locator('#acct').is_visible() and not g.locator('nav .p').is_visible()); W.append(wide()); g.set_viewport_size({'width': 375, 'height': 760}); go('job-j1')
         g.click('[data-tab=files]'); g.wait_for_selector('text=Customer links'); g.set_viewport_size({'width': 375, 'height': 1500}); go('set-import')
+        ok('disconnecting QuickBooks tells Intuit', boss('qb_off')[0] == 200 and TOK[1] == 1)
         boss('claude_key', {'key': ''}); go('set-connections'); g.reload(); g.wait_for_selector('.conn >> text=Not connected'); g.locator('section', has=g.locator('.conns')).screenshot(path=f'{SHOTS}/connoff.png')
         ok('page: fits a phone', set(W) == {0}, W); ok('page: no errors', errs == [], errs); print('screens in', SHOTS)
 finally: php.terminate()

@@ -346,6 +346,10 @@ function share_answer(array $in): array {
     }
     $save($kind, $s['id'], $d); bump(); db()->exec('COMMIT');
   } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+  try {
+    $what = $kind === 'quotes' ? 'quote ' . ($s['number'] ?? '') : 'extra work';
+    if (setting('notify')) tell("$name " . ($yes ? 'approved' : 'turned down') . " $what for " . $r['d']['name'], "$name " . ($yes ? 'approved' : 'turned down') . " $what for {$r['d']['name']}: $" . number_format($a['total'], 2) . ".\n\nOpen the job tracker: https://tracker.jensencustomconstruction.com/#job-{$r['job_id']}\n");
+  } catch (Throwable $e) { error_log('job tracker: email: ' . $e->getMessage()); }
   return sent_item($r, $kind, $s);
 }
 // ---------- forecast: the National Weather Service, free and with no key. Kept 3 hours. A failure never gets in the way.
@@ -467,18 +471,55 @@ function measure(array $u, array $in): array {
 // ---------- QuickBooks
 function qb_token(array $f): array {
   [$s, $b] = http(getenv('JT_QB') ? getenv('JT_QB') . '/token' : 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer', ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded', 'Authorization: Basic ' . base64_encode(setting('qb_id') . ':' . setting('qb_secret'))], http_build_query($f), 'QuickBooks');
-  $j = json_decode($b, true); if ($s !== 200 || empty($j['refresh_token'])) stop(502, 'QuickBooks needs to be connected again. An owner can do that in Settings.');
+  $j = json_decode($b, true);
+  if ($s >= 500 || $s === 429) stop(502, 'QuickBooks did not answer. Try again in a minute.');
+  if ($s !== 200 || empty($j['refresh_token'])) stop(502, 'QuickBooks needs to be connected again. An owner can do that in Settings.');
   foreach (['qb_access' => $j['access_token'], 'qb_refresh' => $j['refresh_token'], 'qb_exp' => (string)(time() + (int)$j['expires_in'])] as $k => $v) put($k, $v);
   return $j;
 }
+// QuickBooks replaces the refresh token as it is used, so only one request may do it at a time.
+function qb_fresh(int $spare = 120): void {
+  if ((int)setting('qb_exp') >= time() + $spare) return;
+  $l = fopen(priv() . '/quickbooks.lock', 'c'); flock($l, LOCK_EX);
+  try { if ((int)setting('qb_exp') < time() + $spare) qb_token(['grant_type' => 'refresh_token', 'refresh_token' => setting('qb_refresh')]); } finally { flock($l, LOCK_UN); fclose($l); }
+}
 function qb(string $path, ?array $body = null, bool $empty = false): array {
-  $r = setting('qb_refresh') ?? stop(409, 'QuickBooks is not connected yet. An owner can connect it in Settings.');
-  if ((int)setting('qb_exp') < time() + 120) qb_token(['grant_type' => 'refresh_token', 'refresh_token' => $r]);
+  setting('qb_refresh') ?? stop(409, 'QuickBooks is not connected yet. An owner can connect it in Settings.');
   $url = (getenv('JT_QB') ?: 'https://quickbooks.api.intuit.com') . '/v3/company/' . setting('qb_realm') . "/$path" . (str_contains($path, '?') ? '&' : '?') . 'minorversion=75';
-  [$s, $b] = http($url, ['Accept: application/json', 'Content-Type: application/' . ($empty ? 'octet-stream' : 'json'), 'Authorization: Bearer ' . setting('qb_access')], $body !== null ? json_encode($body) : ($empty ? '' : null), 'QuickBooks');
+  for ($i = 0; $i < 2; $i++) {
+    qb_fresh();
+    [$s, $b] = http($url, ['Accept: application/json', 'Content-Type: application/' . ($empty ? 'octet-stream' : 'json'), 'Authorization: Bearer ' . setting('qb_access')], $body !== null ? json_encode($body) : ($empty ? '' : null), 'QuickBooks');
+    if ($s !== 401) break;
+    put('qb_exp', '0');                            // the key ran out early: get a new one and try once more
+  }
   $j = json_decode($b, true);
   if ($s !== 200) { $m = $j['Fault']['Error'][0]['Detail'] ?? $j['Fault']['Error'][0]['Message'] ?? "error $s"; error_log("job tracker: quickbooks: $m"); stop(502, 'QuickBooks said: ' . mb_substr($m, 0, 200)); }
   return $j;
+}
+// Looks up what customers have paid on this job's invoices and logs whatever is not logged here yet.
+function qb_paid(string $job): array {
+  need_job(need_admin(), $job); $n = 0; $all = 0.0;
+  foreach (q("SELECT data FROM docs WHERE coll='quotes' AND job_id=?", [$job])->fetchAll() as $r) {
+    $d = json_decode($r['data'], true); if (empty($d['qbInvoice'])) continue;
+    $v = qb('invoice/' . rawurlencode((string)$d['qbInvoice']))['Invoice']; $n++; $all += (float)($v['TotalAmt'] ?? 0) - (float)($v['Balance'] ?? 0);
+  }
+  if (!$n) stop(400, 'This job has no QuickBooks invoice yet.');
+  $u = need_admin(); $id = "qb-$job"; $here = (float)(json_decode(one("SELECT data FROM docs WHERE coll='jobs' AND id=?", [$job])['data'], true)['paid'] ?? 0); $old = null;
+  foreach (q("SELECT id,data FROM docs WHERE coll='payments' AND job_id=?", [$job])->fetchAll() as $r) { $d = json_decode($r['data'], true); if ($r['id'] === $id) $old = $d; else $here += (float)$d['amount']; }
+  $new = round($all - $here, 2); $was = (float)($old['amount'] ?? 0);
+  if ($new <= 0 || abs($new - $was) < .005) return ['paid' => round($all, 2), 'added' => 0];
+  db()->beginTransaction();
+  try { write($u, ['op' => $old ? 'update' : 'set', 'coll' => 'payments', 'id' => $id, 'data' => ['jobId' => $job, 'date' => date('Y-m-d'), 'amount' => $new, 'how' => 'QuickBooks', 'note' => 'From the invoice']]); db()->commit(); } catch (Throwable $e) { db()->rollBack(); throw $e; }
+  return ['paid' => round($all, 2), 'added' => round($new - $was, 2)];
+}
+// ---------- email to the owners when a customer answers. Off until an owner turns it on.
+function tell(string $subject, string $text, ?array $to = null): bool {
+  $to ??= array_column(q('SELECT email FROM users WHERE admin=1 AND active=1')->fetchAll(), 'email'); $one = fn($x) => trim(preg_replace('/[\r\n]+/', ' ', $x)); $ok = $to !== [];
+  foreach ($to as $e) {
+    if ($f = getenv('JT_MAIL')) { file_put_contents($f, json_encode([$e, $subject, $text]) . "\n", FILE_APPEND); continue; }
+    $ok = @mail($e, mb_encode_mimeheader($one($subject), 'UTF-8'), $text, ['From' => 'Jensen job tracker <no-reply@jensencustomconstruction.com>', 'Content-Type' => 'text/plain; charset=utf-8', 'Auto-Submitted' => 'auto-generated']) && $ok;
+  }
+  return $ok;
 }
 function qb_quote(array $in): array {
   $id = str($in, 'id'); $what = str($in, 'what'); if (!in_array($what, ['Estimate', 'Invoice'], true)) stop(400, 'Bad request.');
@@ -523,6 +564,7 @@ function test_link(string $k): array {
 function backup(): void {
   if (setting('backup') === date('Y-m-d')) return;
   put('backup', date('Y-m-d'));
+  if (setting('qb_refresh') && (int)setting('qb_exp') < time() - 7 * 86400) try { qb_fresh(); } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); }   // unused for 100 days, the connection would end
   $dir = priv() . '/backups'; @mkdir($dir, 0700, true); $f = $dir . '/' . date('Y-m-d') . '.sqlite'; @unlink($f);
   db()->exec('VACUUM INTO ' . db()->quote($f)); chmod($f, 0600);
   $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
@@ -660,7 +702,7 @@ function run(string $a, array $in): mixed {
     case 'links':                                  // says what is connected; never returns a key
       need_admin(); $on = (bool)setting('qb_refresh'); $items = []; $err = null;
       if ($on) try { $items = array_map(fn($i) => ['id' => $i['Id'], 'name' => $i['Name']], array_values(array_filter(qb('query?query=' . rawurlencode('select Id, Name, Type from Item where Active = true maxresults 200'))['QueryResponse']['Item'] ?? [], fn($i) => $i['Type'] !== 'Category'))); } catch (Stop $e) { $err = $e->getMessage(); }
-      return ['claude' => (bool)setting('ai_key'), 'today' => (int)setting('ai_day_' . date('Ymd')), 'qb' => $on, 'item' => setting('qb_item'), 'items' => $items, 'qbErr' => $err,
+      return ['notify' => (bool)setting('notify'), 'claude' => (bool)setting('ai_key'), 'today' => (int)setting('ai_day_' . date('Ymd')), 'qb' => $on, 'item' => setting('qb_item'), 'items' => $items, 'qbErr' => $err,
         'tests' => array_map(fn($k) => json_decode((string)setting("test_$k"), true), ['dropbox' => 'dropbox', 'claude' => 'claude', 'quickbooks' => 'quickbooks'])];
     case 'test': need_admin(); return test_link(str($in, 'what'));
     case 'claude_key': need_admin(); $k = str($in, 'key', 300); if ($k !== '' && !str_starts_with($k, 'sk-ant-')) stop(400, 'A Claude API key starts with sk-ant-'); put('ai_key', $k ?: null); put('test_claude', null); return ['ok' => true];
@@ -673,7 +715,12 @@ function run(string $a, array $in): mixed {
       need_admin(); $p = json_decode((string)setting('qb_pending'), true); put('qb_pending', null); $realm = str($in, 'realm');
       if (!$p || !hash_equals($p['state'], str($in, 'state')) || !preg_match('/^\d{5,30}$/', $realm)) stop(403, 'That QuickBooks sign-in expired. Start it again.');
       qb_token(['grant_type' => 'authorization_code', 'code' => str($in, 'code', 500), 'redirect_uri' => $p['back']]); if ($realm !== setting('qb_realm')) put('qb_item', null); put('qb_realm', $realm); put('test_quickbooks', null); return ['ok' => true];
-    case 'qb_off': need_admin(); foreach (['qb_refresh', 'qb_access', 'qb_exp', 'qb_secret', 'qb_id', 'test_quickbooks'] as $k) put($k, null); return ['ok' => true];
+    case 'qb_paid': return qb_paid(str($in, 'job'));
+    case 'notify': need_admin(); put('notify', !empty($in['on']) ? '1' : null); return ['ok' => true];
+    case 'notify_test': $u = need_admin(); if (!tell('Test from the job tracker', "Email alerts work. You will get one when a customer approves or turns down a quote or extra work.\n", [$u['email']])) stop(502, 'The website could not send email.'); return ['to' => $u['email']];
+    case 'qb_off': need_admin();
+      if ($t = setting('qb_refresh')) try { http(getenv('JT_QB') ? getenv('JT_QB') . '/revoke' : 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke', ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Basic ' . base64_encode(setting('qb_id') . ':' . setting('qb_secret'))], json_encode(['token' => $t]), 'QuickBooks', 10); } catch (Throwable $e) { }   // tell Intuit too, if it answers
+      foreach (['qb_refresh', 'qb_access', 'qb_exp', 'qb_secret', 'qb_id', 'test_quickbooks'] as $k) put($k, null); return ['ok' => true];
   }
   stop(404, 'Not found.');
 }
