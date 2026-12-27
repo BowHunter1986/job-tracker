@@ -1,0 +1,67 @@
+# App plan and ideas
+
+## Goal
+
+One place to run every job, so the owner can see what a job really cost against what was charged. The aims are more profit per job and less office work.
+
+## Who uses it
+
+- A small concrete crew that also does some building work. Jobs are mostly foundations and flatwork, often for general contractors.
+- Two people enter information. The rest of the crew does not.
+- Mostly used on a phone at the job site, sometimes on a computer.
+
+## Decided
+
+- Build our own app instead of buying one.
+- It is a private web app with its own saved data, run as a Claude artifact.
+- QuickBooks stays the official books, and the CPA keeps payroll. The app does not replace either one.
+- Cost categories use the same numbers as QuickBooks, so the two can be compared.
+- Try it on one real job before adding features.
+
+## Version 1: built
+
+- [x] Jobs with status, dates, price, amount collected and square feet
+- [x] Estimate next to actual cost, by category
+- [x] Daily hours by person and job, with weekly totals
+- [x] Costs, with a mark for ones still waiting on the bill
+- [x] Extras: customer approval, then billing
+- [x] List of what needs attention
+- [x] CSV downloads
+
+## Next: try it on a real job
+
+- [ ] Use it on a real phone at a job site, including with poor signal
+- [ ] Get both people entering information
+- [ ] Write down what is slow, missing or confusing
+
+## Ideas for later
+
+Not in order, and not promised. The trial job decides what comes first.
+
+- [ ] Machine hours by job
+- [ ] Materials and equipment used on each job
+- [ ] Permits: number, status, inspection dates
+- [ ] Photos
+- [ ] Plans and design files
+- [ ] Quotes and bids, with a log of won, lost and why
+- [ ] Job locations on a map
+- [ ] Links to each job's Dropbox folder, and files backed up there
+- [ ] Actual costs brought in from QuickBooks
+
+## Known limits
+
+- Needs an internet connection to save.
+- Each user needs a Claude sign-in and an invitation to the app.
+- Pushing to this repository does not update the live app. The owner reviews the change, then updates the app through Claude.
+
+## What success looks like
+
+Three finished jobs, each showing the estimate, the actual cost, the biggest miss and the profit.
+
+## Working on the code
+
+1. Make a branch and open a pull request that says what changed and why.
+2. Run `python3 tests/test_app.py`. It uses made-up data and checks the math and the phone layout.
+3. Keep it to one file with no build step unless we agree to change that.
+4. Keep saved data working: do not rename collections or fields without a plan to convert what is already saved.
+5. **This repository is public.** Never commit customer names, addresses, prices, hours, pay, passwords or keys. Use made-up data in tests, issues and screenshots.

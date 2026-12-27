@@ -8,6 +8,8 @@ A phone-first job tracking app for a small concrete and building contractor.
 - **Extras:** track customer approval and billing for work added to a job
 - **Export:** CSV files for jobs, hours, costs and extras
 
+See [PLAN.md](PLAN.md) for the plan, ideas and how to work on the code.
+
 ## How it is built
 
 One file, `index.html`, with no build step. It runs as a Claude artifact and saves through the artifact's `db` capability. Opened anywhere else, it shows a sign-in message because there is no database behind it.
