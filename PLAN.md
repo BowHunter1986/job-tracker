@@ -71,6 +71,8 @@ What is typed in a form is kept on the phone until it is saved, so it comes back
 
 ## Working on the code
 
+The owner's manual is `manual.html`, linked from Settings and from the Get set up list. Any change that alters what someone taps or sees updates the manual in the same commit, with its date. `tests/test_server.py` checks that the buttons it names exist.
+
 1. MULLET156 is the main developer and can push straight to `main`. No approval is needed. Run the tests first, because `main` goes live by itself
 2. Run `python3 tests/test_app.py` and `python3 tests/test_server.py`. They use made-up data
 3. No build step. `index.html` is the page, `hosted.js` is sign-in, documents and connections, `api.php` is the server, `sw.js` is for no signal
@@ -107,7 +109,13 @@ The customer signs with a finger, or uses their typed name, to approve each quot
 
 A yes makes a PDF: a contract for a quote, a change approval for an extra. The app writes it itself (class Pdf in api.php), always from the saved answer, so it never changes. A copy goes in 02 Contract or 05 Change Orders in Dropbox. Settings > Contracts holds the business address and the owner's rights wording, copied into each link when it is made.
 
+Work on a home (every quote, unless it is marked Not work on a home) carries the right to cancel in ORS 83.710 to 83.750: the bold line beside the signature, the date signed, a box to confirm they were told out loud, and two filled-in copies of the notice at the end of the PDF. `CANCEL_LINE` and `cancel_text()` hold the words the law sets, so do not reword them. `cancel_by()` counts three business days and skips weekends and holidays. The contract terms are in `CLAUSES` and `RIGHTS` until an owner edits them in Settings. A lawyer has not reviewed any of this yet.
+
 Oregon's three notices are not part of the PDF. The state's form says the lien notice is delivered in person or by mail, so the quote page links to the forms and records the day they were signed.
+
+## Proposal drawings and AI photos
+
+`drawing.js` turns one saved list of shapes into the picture, the PDF and the DXF, for the app and the customer's page. `draw()` in api.php has Claude turn a description into those shapes. Claude cannot make pictures, so `slab_photo()` sends the site photo, an outline of the four dots and the description to OpenAI's image edit API, 30 a day at most. The setting `img_model` picks another model.
 
 ## Invoices in QuickBooks
 

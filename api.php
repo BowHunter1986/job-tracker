@@ -28,6 +28,7 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'events' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'kind' => 's', 'title' => 's', 'note' => 's'],
   'payments' => ['jobId' => 's', 'date' => 's', 'amount' => 'n', 'how' => 's', 'note' => 's'],
   'types' => ['name' => 's', 'steps' => 's', 'order' => 'n'],   // kinds of job; steps is the starter checklist, one on each line
+  'drawings' => ['jobId' => 's', 'title' => 's', 'date' => 's', 'desc' => 's', 'spec' => 's'],   // a proposal drawing; drawing.js reads the spec
   'studies' => [],                               // written only by the server, from Claude's answers
 ];
 const SHARED = ['people', 'machines', 'prices', 'types'];           // lists not tied to one project
@@ -175,7 +176,7 @@ function write(array $u, array $in): void {
     }
     elseif (!one("SELECT 1 FROM docs WHERE coll='jobs' AND id=?", [$new['jobId'] ?? ''])) stop(400, 'Pick a job.');
     foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
-    if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1]);   // deleting, then Undo, keeps the approval
+    if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1, 'until' => 1]);   // deleting, then Undo, keeps the approval
     if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
     if ($coll === 'logs') { if (trim(($new['work'] ?? '') . ($new['problems'] ?? '')) === '' && empty($new['files'])) stop(400, 'Say what got done, or add a photo.'); $new['by'] = $old['by'] ?? $u['name']; }
     if ($coll === 'pours') { if (trim($new['what'] ?? '') === '') stop(400, 'Enter what is being poured.'); if (($new['ordered'] ?? null) !== null && !($new['ordered'] > 0 && $new['ordered'] <= 5000)) stop(400, 'Check the yards.'); }
@@ -317,13 +318,13 @@ function sent_part(string $kind, array $d): array { $o = []; foreach (SENT[$kind
 function sent_total(string $kind, array $d): float { return $kind === 'extras' ? (float)($d['amount'] ?? 0) : array_sum(array_map(fn($l) => round($l['qty'] * $l['price'], 2), $d['lines'] ?? [])); }
 // What the customer sees for one quote or extra, and whether it can still be answered. Ids stay here.
 function sent_item(array $r, string $kind, array $s): array {
-  $o = sent_part($kind, $s); $id = $s['id'] ?? '';
+  $o = sent_part($kind, $s); $id = $s['id'] ?? ''; $h = !empty($s['home']) ? ['home' => true] : [];
   if ($id === '') return $o + ['state' => 'none'];
-  if ($a = one('SELECT data FROM answers WHERE token=? AND coll=? AND id=?', [$r['token'], $kind, $id])) { $a = json_decode($a['data'], true); return $o + ['state' => $a['yes'] ? 'yes' : 'no', 'name' => $a['name'], 'when' => $a['at']]; }
+  if ($a = one('SELECT data FROM answers WHERE token=? AND coll=? AND id=?', [$r['token'], $kind, $id])) { $a = json_decode($a['data'], true); return $o + $h + ['state' => $a['yes'] ? 'yes' : 'no', 'name' => $a['name'], 'when' => $a['at']] + (isset($a['until']) ? ['until' => $a['until']] : []); }
   $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $id])['data'] ?? 'null', true);
   if (!$d || json_encode(sent_part($kind, $d)) !== json_encode($o)) return $o + ['state' => 'changed'];
   $st = strtolower($d['status'] ?? '');
-  return $o + ['state' => in_array($st, ['accepted', 'approved', 'billed'], true) ? 'yes' : ($st === 'declined' ? 'no' : ($r['at'] + ANSWER_DAYS * 86400 < time() ? 'late' : 'open'))];
+  return $o + $h + ['state' => in_array($st, ['accepted', 'approved', 'billed'], true) ? 'yes' : ($st === 'declined' ? 'no' : ($r['at'] + ANSWER_DAYS * 86400 < time() ? 'late' : 'open'))];
 }
 // ---------- the signed copy: a PDF made from exactly what the customer saw and answered. It is the same every time it is opened.
 class Pdf {
@@ -333,6 +334,7 @@ class Pdf {
   private static function enc(string $t): string { return (string)mb_convert_encoding(strtr($t, ["\t" => ' ', "\r" => '']), 'Windows-1252', 'UTF-8'); }
   private static function wide(string $t, float $z, int $b): float { $n = 0; for ($i = 0, $l = strlen($t); $i < $l; $i++) $n += self::W[$b][max(0, ord($t[$i]) - 32)] ?? 556; return $n * $z / 1000; }
   public function room(float $h): void { if ($this->y + $h > 730) { $this->p[] = ''; $this->y = 60; } }
+  public function page(): void { $this->p[] = ''; $this->y = 54; }
   private function put(string $t, float $x, float $y, float $z, int $b, float $g): void { $this->p[count($this->p) - 1] .= sprintf("BT %.2F g /F%d %.1F Tf %.2F %.2F Td (%s) Tj ET\n", $g, $b + 1, $z, $x, 792 - $y, strtr($t, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)'])); }
   // Text that wraps inside its width. Returns how tall it is; $draw = false only measures.
   public function text(string $t, float $x = 54, float $w = 504, float $z = 10.5, int $b = 0, float $g = 0, bool $right = false, bool $flow = true, bool $draw = true): float {
@@ -365,9 +367,37 @@ class Pdf {
     return $f . "xref\n0 " . (count($o) + 1) . "\n0000000000 65535 f \n$x" . "trailer\n<</Size " . (count($o) + 1) . "/Root 1 0 R/Info 5 0 R>>\nstartxref\n" . strlen($f) . "\n%%EOF\n";
   }
 }
-const RIGHTS = "You have the right to receive the work and materials described in this contract.\nYou have the right to resolve disputes through the means described in this contract.\nYou have the right to file a complaint with the Oregon Construction Contractors Board (CCB), at oregon.gov/ccb.\nThis contract does not contain an arbitration or mediation clause.";
-function contract(): array { $c = json_decode((string)setting('contract'), true) ?: []; return ['address' => $c['address'] ?? '', 'rights' => $c['rights'] ?? RIGHTS]; }
-function set_contract(array $in): array { need_admin(); $c = ['address' => preg_replace('/\s+/u', ' ', str($in, 'address')), 'rights' => str($in, 'rights', 6000) ?: RIGHTS]; put('contract', json_encode($c, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); return $c; }
+const RIGHTS = "You have the right to receive the work and materials described in this contract.
+You have the right to resolve disputes through the means described in this contract.
+You have the right to file a complaint with the Oregon Construction Contractors Board (CCB): oregon.gov/ccb, 503-378-4621.
+You have the right to cancel, as explained beside your signature and in the notice attached to this contract, if one is attached.
+ARBITRATION AND MEDIATION: This contract does not contain an arbitration or mediation clause. Read and understand the whole contract before you sign. You do not have to accept these terms, and you can ask to change them.";
+const CLAUSES = "Changes. Work that is not described above costs extra. The extra work and its price are agreed in writing before it starts.
+Hidden conditions. The price is based on what can be seen before digging. Rock, water, soft soil, buried material or unmarked lines may change the price or the schedule. We stop, show you, and agree on the change in writing first.
+Schedule. Dates are our best estimate. Rain, cold, heat, inspections and deliveries can move them, and we tell you when they do.
+What we need from you. You tell us about property lines, sprinklers, septic, drains and private lines you know of, and you give us access, water and power. We call for public utilities to be marked before we dig.
+Permits. The work description says who gets any permit. If it does not say, we agree on it in writing before work starts.
+Concrete. Concrete normally gets fine cracks, and its color and texture vary. Joints control where cracks form but do not prevent all of them. This does not take away any right you have if the work is done poorly.
+Care of new concrete. Keep people, vehicles and de-icing salt off until we say it is ready.
+Payment. Payments are due as stated above. If a payment that is due is not made, we may stop work after telling you in writing, until it is paid. We may have the right to claim a lien on the property for unpaid work.
+Problems. Tell us in writing and give us a fair chance to look at the problem and fix it. Oregon law has steps an owner must follow before a lawsuit about residential construction. The Notice of Procedure explains them.
+Law. Oregon law applies. If one part of this contract cannot be enforced, the rest still stands. This contract, its drawings and signed changes are the whole agreement.";
+// ORS 83.730 sets these words. Do not reword them.
+const CANCEL_LINE = "You, the buyer, may cancel this transaction at any time prior to midnight of the third business day after the date of this transaction. See the attached notice of buyer's right to cancel for an explanation of the right to cancel.";
+// Oregon legal holidays and the federal ones. Leaving out a day too many only gives the buyer longer, which the law allows.
+function day_off(int $t): bool {
+  if ((int)date('N', $t) > 5) return true; $y = (int)date('Y', $t); $d = date('Y-m-d', $t); $o = [];
+  foreach ([$y, $y + 1] as $k) foreach (['01-01', '06-19', '07-04', '11-11', '12-25'] as $x) { $h = strtotime("$k-$x 12:00"); $n = (int)date('N', $h); $o[] = date('Y-m-d', $n === 6 ? $h - 86400 : ($n === 7 ? $h + 86400 : $h)); }
+  foreach (['third monday of january', 'third monday of february', 'last monday of may', 'first monday of september', 'second monday of october', 'fourth thursday of november'] as $x) $o[] = date('Y-m-d', strtotime("$x $y"));
+  return in_array($d, $o, true);
+}
+function cancel_by(int $at): string { $t = strtotime(date('Y-m-d', $at) . ' 12:00'); for ($n = 0; $n < 3;) { $t += 86400; if (!day_off($t)) $n++; } return date('Y-m-d', $t); }
+function cancel_text(array $a): string {
+  $d = date('F j, Y', $a['at']); $by = date('F j, Y', strtotime($a['until'])); $co = 'Jensen Custom Construction LLC'; $ad = $a['contract']['address'] ?: 'Toledo, Oregon';
+  return "(1) $d\nYou, the buyer, may cancel this agreement without any penalty, cancellation fee or other financial obligation by mailing or delivering a notice to the seller within THREE BUSINESS DAYS from the above date.\n(2) If you cancel:\n(a) Any property you traded in, any payments you made under the sales contract and any checks or notes you signed will be returned within 10 business days following receipt by the seller of your notice of cancellation. Any security interest that arises from the transaction will be canceled.\n(b) You may either make available to the seller at your residence, in substantially as good condition as when received, any goods delivered to you under the sales contract or you may comply with the seller's instructions regarding the return shipment of the goods at the seller's expense and risk.\n(c) If you make the goods available to the seller at your residence and the seller does not pick up the goods within 20 days of the date of your notice of cancellation, you may keep or discard the goods without further obligation.\n(d) If you do not make the goods available to the seller, or if you agree to return the goods to the seller and you do not return the goods, you must perform all of your obligations under the sales contract.\n(3) To cancel this transaction, mail or deliver a signed and dated copy of this notice or other written expression of your intention to cancel, or send a telegram, to $co at $ad not later than 12 midnight on $by, the third business day after you signed the written agreement or offer to purchase.";
+}
+function contract(): array { $c = json_decode((string)setting('contract'), true) ?: []; return ['address' => $c['address'] ?? '', 'rights' => $c['rights'] ?? RIGHTS, 'clauses' => $c['clauses'] ?? CLAUSES]; }
+function set_contract(array $in): array { need_admin(); $c = ['address' => preg_replace('/\s+/u', ' ', str($in, 'address')), 'rights' => str($in, 'rights', 6000) ?: RIGHTS, 'clauses' => str($in, 'clauses', 12000) ?: CLAUSES]; put('contract', json_encode($c, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); return $c; }
 function signed_name(string $kind, array $a): string { return safe_name(($kind === 'quotes' ? 'Quote ' . ($a['seen']['number'] ?? '') : 'Extra ' . mb_substr($a['seen']['desc'] ?? '', 0, 40)) . " signed by {$a['name']} " . date('Y-m-d', $a['at'])) . '.pdf'; }
 function signed_pdf(string $kind, array $a): string {
   $q = $kind === 'quotes'; $s = $a['seen']; $usd = fn($n) => ($n < 0 ? '-$' : '$') . number_format(abs($n), 2); $day = fn($d) => ($t = strtotime((string)$d)) ? date('F j, Y', $t) : '';
@@ -377,7 +407,7 @@ function signed_pdf(string $kind, array $a): string {
   $p->y = 140; $p->line(); $p->y += 10;
   $l = $p->text("Contractor", 54, 236, 9, 1, .35, false, false); $r = $p->text('Customer', 314, 244, 9, 1, .35, false, false); $p->y += $l;
   $l = $p->text($by . "\n" . (($a['contract']['address'] ?? '') ?: 'Toledo, Oregon') . "\n541-619-4258\njensencustomconstructionllc@gmail.com\nOregon CCB license 201521", 54, 236, 10.5, 0, 0, false, false);
-  $r = $p->text(($q && ($s['customer'] ?? '') !== '' ? $s['customer'] : $a['name']) . "\nJob: " . ($a['job']['name'] ?? '') . (($a['job']['address'] ?? '') !== '' ? "\nWhere the work is: " . $a['job']['address'] : ''), 314, 244, 10.5, 0, 0, false, false);
+  $r = $p->text(($q && ($s['customer'] ?? '') !== '' ? $s['customer'] : $a['name']) . "\nJob: " . ($a['job']['name'] ?? '') . (($a['job']['address'] ?? '') !== '' ? "\nAddress, and where the work is: " . $a['job']['address'] : ''), 314, 244, 10.5, 0, 0, false, false);
   $p->y += max($l, $r) + 12;
   if ($q) {
     if (($s['title'] ?? '') !== '') { $p->text($s['title'], 54, 504, 13, 1); $p->y += 4; }
@@ -390,14 +420,20 @@ function signed_pdf(string $kind, array $a): string {
     }
   } else { $p->text('Extra work added to the job', 54, 504, 13, 1); $p->y += 2; $p->text($s['desc'] ?? ''); $p->y += 6; }
   $p->room(34); $p->line(54, 504, .2); $p->y += 6; $p->text(($q ? 'Total ' : 'Price added to the job total ') . $usd($a['total']), 54, 504, 15, 1, 0, true); $p->y += 8;
-  $part = function (string $h, string $t) use ($p) { if (trim($t) === '') return; $p->room(44); $p->text($h, 54, 504, 11.5, 1); $p->y += 1; $p->text($t); $p->y += 9; };
-  if ($q) { $part('Notes', $s['note'] ?? ''); $part('Payment and terms', $s['terms'] ?? ''); $part('Your rights', $a['contract']['rights'] ?? ''); } else $part('Terms', 'This is part of the contract for this job. Everything else in that contract stays the same.');
-  $p->room(178); $p->y += 4; $p->text('Signatures', 54, 504, 11.5, 1); $p->y += 2; $p->text("{$a['name']} approved " . ($q ? 'this contract, its price and its terms' : 'this extra work and its price') . ' and agreed to sign it electronically.'); $p->y += 10;
+  $part = function (string $h, string $t) use ($p) { if (trim($t) === '') return; $p->room(44); $p->text($h, 54, 504, 11.5, 1); $p->y += 1; foreach (explode("\n", trim($t)) as $l) { $p->text($l); $p->y += 2.5; } $p->y += 7; };
+  if ($q) { $part('Notes', $s['note'] ?? ''); $part('Payment and terms', $s['terms'] ?? ''); $part('Drawings', implode("\n", $a['drawings'] ?? [])); $part('Terms of the work', $a['contract']['clauses'] ?? ''); $part('Your rights', $a['contract']['rights'] ?? ''); } else $part('Terms', 'This is part of the contract for this job. Everything else in that contract stays the same.');
+  $can = !empty($a['until']); $p->room($can ? 232 : 178); $p->y += 4; $p->text('Signatures', 54, 504, 11.5, 1); $p->y += 2; $p->text("{$a['name']} approved " . ($q ? 'this contract, its price and its terms' : 'this extra work and its price') . ' and agreed to sign it electronically.'); if ($can) { $p->y += 6; $p->text('Date of this transaction: ' . date('F j, Y', $a['at']), 54, 504, 10.5, 1); $p->text(CANCEL_LINE, 54, 504, 10.5, 1); } $p->y += 10;
   $top = $p->y; $sig = isset($a['sig']) ? base64_decode($a['sig']) : ''; if (!$sig || !$p->jpeg($sig, 54, $top, 220, 62)) { $p->y = $top + 34; $p->text($a['name'], 54, 236, 19, 0, 0, false, false); }
   $p->y = $top + 66; $p->line(54, 236, 0); $p->line(314, 244, 0); $p->y -= 24; $p->text(($a['by'] ?? '') ?: $by, 314, 244, 12, 0, 0, false, false); $p->y += 28;
   $p->text("{$a['name']}, customer\nSigned " . date('F j, Y \a\t g:i A T', $a['at']) . (!empty($a['ip']) ? "\nFrom internet address {$a['ip']}" : ''), 54, 236, 9.5, 0, .2, false, false);
   $p->text("$by\nOffered through the job tracker" . (!empty($a['sent']) ? ' ' . date('F j, Y', $a['sent']) : ''), 314, 244, 9.5, 0, .2, false, false); $p->y += 48;
   $p->text('Record ' . strtoupper(substr(hash('sha256', json_encode(array_diff_key($a, ['sig' => 1]))), 0, 12)), 54, 504, 8.5, 0, .4);
+  if ($can) for ($i = 1; $i <= 2; $i++) {           // the law asks for two copies: one to send back, one to keep
+    $p->page(); $p->text("Copy $i of 2" . ($i === 1 ? ', to send back if you cancel' : ', to keep'), 54, 504, 9, 0, .35, true); $p->y += 6; $p->text("NOTICE OF BUYER'S RIGHT TO CANCEL", 54, 504, 15, 1); $p->y += 8;
+    foreach (explode("\n", cancel_text($a)) as $l) { $p->text($l, preg_match('/^\([a-d]\)/', $l) ? 74 : 54, preg_match('/^\([a-d]\)/', $l) ? 484 : 504, 11); $p->y += 5; }
+    $p->y += 10; $p->text('I HEREBY CANCEL THIS TRANSACTION.', 54, 504, 11, 1); $p->y += 44; $p->line(54, 300, 0); $p->line(390, 168, 0); $p->y += 3; $p->text('(Signature of buyer)', 54, 300, 9.5, 0, 0, false, false); $p->text('(Date)', 390, 168, 9.5, 0, 0, false, false);
+    $p->y += 30; $p->text("Seller: $by\nPlace of business: " . ($a['contract']['address'] ?: 'Toledo, Oregon') . "\nDate of transaction: " . date('F j, Y', $a['at']) . "\nCancel no later than midnight on: " . date('F j, Y', strtotime($a['until'])) . "\nJob: " . ($a['job']['name'] ?? '') . (($s['number'] ?? '') !== '' ? ", quote {$s['number']}" : ''), 54, 504, 10.5);
+  }
   return $p->out("$what, {$a['name']}", $a['at']);
 }
 function show_pdf(string $kind, array $a): never { header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="' . preg_replace('/[^\x20-\x7e]|["\\\\%]/', '_', signed_name($kind, $a)) . '"'); header('Cache-Control: private, no-store'); echo signed_pdf($kind, $a); exit; }
@@ -414,14 +450,15 @@ function share_answer(array $in): array {
   $s = isset(SENT[$kind]) && is_int($in['i'] ?? null) ? ($r['d'][$kind][$in['i']] ?? null) : null;
   if (!$s || !is_bool($yes)) stop(400, 'That could not be saved.');
   if (mb_strlen($name) < 2) stop(400, 'Please type your name.');
+  if ($yes && !empty($s['home']) && ($in['told'] ?? null) !== true) stop(400, 'Please confirm that you were told about your right to cancel. Call us first if you were not.');
   $sig = str($in, 'sig', 200000); $img = null;       // drawn with a finger; the page sends a small JPEG
   if ($sig !== '' && $yes) { $img = str_starts_with($sig, 'data:image/jpeg;base64,') ? base64_decode(substr($sig, 23), true) : false; $i = $img ? @getimagesizefromstring($img) : false; if (!$i || $i[2] !== IMAGETYPE_JPEG || $i[0] > 1600 || $i[1] > 800) stop(400, 'The signature did not come through. Please sign again.'); }
   db()->exec('BEGIN IMMEDIATE');
   try {
     $v = sent_item($r, $kind, $s);
     if ($v['state'] !== 'open') stop(409, ['changed' => 'This was changed after it was sent to you. Please ask for the new one.', 'late' => 'The time to approve this online has passed. Please call us.'][$v['state']] ?? 'This was already answered.');
-    $a = ['yes' => $yes, 'name' => $name, 'at' => time(), 'total' => sent_total($kind, $s)];
-    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($full = $a + ['seen' => sent_part($kind, $s), 'job' => ['name' => $r['d']['name'], 'address' => $r['d']['address']], 'contract' => $r['d']['contract'] ?? null, 'by' => one('SELECT name FROM users WHERE id=?', [$r['by_user']])['name'] ?? '', 'sent' => $r['at'], 'ip' => $_SERVER['REMOTE_ADDR'] ?? ''] + ($img ? ['sig' => base64_encode($img)] : []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
+    $a = ['yes' => $yes, 'name' => $name, 'at' => time(), 'total' => sent_total($kind, $s)] + ($yes && !empty($s['home']) ? ['until' => cancel_by(time())] : []);
+    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($full = $a + ['seen' => sent_part($kind, $s), 'job' => ['name' => $r['d']['name'], 'address' => $r['d']['address']], 'contract' => $r['d']['contract'] ?? null, 'by' => one('SELECT name FROM users WHERE id=?', [$r['by_user']])['name'] ?? '', 'sent' => $r['at'], 'ip' => $_SERVER['REMOTE_ADDR'] ?? '', 'told' => !empty($s['home']), 'drawings' => array_map(fn($x) => $x['title'] . ', dated ' . date('F j, Y', strtotime($x['date']) ?: time()), $r['d']['drawings'] ?? [])] + ($img ? ['sig' => base64_encode($img)] : []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
     $save = fn($c, $id, $d) => q('UPDATE docs SET data=?,at=? WHERE coll=? AND id=?', [json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time(), $c, $id]);
     $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $s['id']])['data'], true); $d['answer'] = $a;
     if ($kind === 'extras') { $d['status'] = $yes ? 'approved' : 'declined'; $d['how'] = "$name, online"; $d['okDate'] = $yes ? date('Y-m-d') : ''; }
@@ -524,12 +561,14 @@ function feed(string $t): string {
 function share_make(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
   $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes'); $xs = $ids('extras');
-  if (!$fs && !$qs && !$xs || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
+  $ds = $ids('drawings');
+  if (!$fs && !$qs && !$xs && !$ds || count($ds) > 10 || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
   $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []);
+  foreach ($ds as $id) { $x = json_decode(one("SELECT data FROM docs WHERE coll='drawings' AND id=? AND job_id=?", [$id, $job])['data'] ?? 'null', true) ?? stop(404, 'That drawing was not found.'); $d['drawings'][] = ['title' => $x['title'] ?? '', 'date' => $x['date'] ?? '', 'spec' => $x['spec'] ?? '', 'client' => $j['client'] ?? '']; }
   foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
   foreach (['quotes' => $qs, 'extras' => $xs] as $k => $l) foreach ($l as $id) {   // a copy, so later edits do not change what the customer was sent
     $r = one('SELECT data FROM docs WHERE coll=? AND id=? AND job_id=?', [$k, $id, $job]) ?? stop(404, $k === 'quotes' ? 'That quote was not found.' : 'That extra was not found.');
-    $d[$k][] = ['id' => $id] + sent_part($k, json_decode($r['data'], true));
+    $x = json_decode($r['data'], true); $d[$k][] = ['id' => $id] + sent_part($k, $x) + ($k === 'quotes' && ($x['notices'] ?? '') !== 'no' ? ['home' => true] : []);   // work on a home comes with a right to cancel
   }
   $t = bin2hex(random_bytes(20)); q('DELETE FROM shares WHERE expires<?', [time()]);
   q('INSERT INTO shares VALUES(?,?,?,?,?,?,NULL)', [hash('sha256', $t), $job, json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time(), time() + 60 * 86400]);
@@ -561,6 +600,39 @@ function claude(string $key, array $ask, int $wait): array {
   if ($st === 401 || $st === 403) stop(502, 'Claude did not accept the key. An owner can replace it in Settings.');
   if ($st !== 200) { error_log("job tracker: claude $st " . ($r['error']['message'] ?? '')); stop(502, str_contains($r['error']['message'] ?? '', 'credit') ? 'The Claude account is out of credit.' : 'Claude could not do that right now. Try again in a minute.'); }
   return $r;
+}
+// Turns the contractor's words into a drawing: shapes in feet and the build-up of the slab.
+function draw(array $u, array $in): array {
+  need_job($u, str($in, 'job')); if (!money($u)) stop(403, 'You do not have access to that.');
+  $key = setting('ai_key') ?? stop(409, 'Claude is not connected yet. An owner can add the key in Settings.'); $ask = str($in, 'desc', 5000); $now = str($in, 'now', 5000); if (mb_strlen($ask) < 8) stop(400, 'Describe the job first.');
+  $day = 'ai_day_' . date('Ymd'); $n = (int)setting($day); if ($n >= 40) stop(429, 'That is 40 Claude jobs today, which is the daily limit.');
+  $s = ['type' => 'string']; $num = ['type' => 'number']; $obj = fn($p) => ['type' => 'object', 'properties' => $p, 'required' => array_keys($p), 'additionalProperties' => false]; $arr = fn($i) => ['type' => 'array', 'items' => $i];
+  $schema = $obj(['title' => $s, 'parts' => $arr($obj(['label' => $s, 'new' => ['type' => 'boolean'], 'points' => $arr($obj(['x' => $num, 'y' => $num]))])), 'thick' => $num, 'base' => $num, 'baseText' => $s, 'rebar' => $s, 'joint' => $num, 'finish' => $s, 'edgeW' => $num, 'edgeD' => $num, 'notes' => $arr($s), 'assumed' => $arr($s)]);
+  $sys = "You draft a proposal drawing for a concrete contractor from his own words. Return shapes as corner points in feet, x to the right and y down the page, with the front or street side at the bottom. List each shape's corners once, in order, without repeating the first. New concrete has new true. Add an existing building, walk or street as a shape with new false only when he mentions it, sized roughly, touching the new work where he says. New shapes may touch but never overlap each other. Draw curves as short straight pieces. thick, base, edgeW and edgeD are inches; edgeW and edgeD are 0 unless he asks for a thickened edge or footing. joint is the most feet between control joints, or 0. Use his numbers exactly. When he leaves out thickness, base, steel or joints, use what is common for that kind of work and say so in assumed. If a size needed to draw the outline is missing, choose a reasonable one and put it first in assumed. rebar is a short phrase or the word None. notes are short facts he gave that belong on the drawing. Never put prices, engineering claims or code claims in it.";
+  put($day, (string)($n + 1)); set_time_limit(200);
+  $r = claude($key, ['max_tokens' => 8000, 'system' => $sys, 'messages' => [['role' => 'user', 'content' => ($now !== '' ? "The drawing now:\n$now\n\n" : '') . "What he wrote:\n$ask"]], 'output_config' => ['format' => ['type' => 'json_schema', 'schema' => $schema]]], 150);
+  $a = json_decode(implode('', array_map(fn($x) => $x['type'] === 'text' ? $x['text'] : '', $r['content'] ?? [])), true); if (($r['stop_reason'] ?? '') !== 'end_turn' || !is_array($a) || empty($a['parts'])) stop(502, 'Claude could not draw that. Give the length and width, and try again.');
+  $f = fn($v) => round((float)$v, 2); $t = fn($v, $n) => mb_substr(trim((string)$v), 0, $n);
+  return ['title' => $t($a['title'], 80), 'spec' => ['parts' => array_map(fn($p) => ['label' => $t($p['label'], 60), 'new' => (bool)$p['new'], 'pts' => array_map(fn($q) => [$f($q['x']), $f($q['y'])], array_slice($p['points'], 0, 40))], array_slice($a['parts'], 0, 12)), 'thick' => $f($a['thick']), 'base' => $f($a['base']), 'baseText' => $t($a['baseText'], 60), 'rebar' => $t($a['rebar'], 80), 'joint' => $f($a['joint']), 'finish' => $t($a['finish'], 80), 'edgeW' => $f($a['edgeW']), 'edgeD' => $f($a['edgeD']), 'notes' => array_map(fn($x) => $t($x, 220), array_slice($a['notes'], 0, 10))], 'assumed' => array_map(fn($x) => $t($x, 220), array_slice($a['assumed'], 0, 10))];
+}
+// Puts finished concrete into the contractor's own photo. Claude cannot make pictures, so this part uses OpenAI.
+function slab_photo(array $u, array $in): array {
+  if (!money($u)) stop(403, 'You do not have access to that.'); $key = setting('img_key') ?? stop(409, 'OpenAI is not connected yet. An owner can add the key in Settings.');
+  $ask = str($in, 'desc', 3000); if (mb_strlen($ask) < 8) stop(400, 'Describe the finished job first.'); $w = (int)($in['w'] ?? 0); $h = (int)($in['h'] ?? 0); $pic = is_string($in['photo'] ?? null) ? $in['photo'] : ''; $mark = is_string($in['mark'] ?? null) ? $in['mark'] : '';
+  $chk = function (string $x, string $type, int $kind) use ($w, $h) { $b = str_starts_with($x, "data:$type;base64,") ? base64_decode(substr($x, strlen("data:$type;base64,")), true) : false; $i = $b ? @getimagesizefromstring($b) : false; if (!$i || $i[2] !== $kind || $i[0] !== $w || $i[1] !== $h) stop(400, 'That photo could not be read.'); };
+  if ($w % 16 || $h % 16 || $w * $h < 655360 || $w * $h > 4000000) stop(400, 'That photo is too small or too narrow.'); $chk($pic, 'image/jpeg', IMAGETYPE_JPEG); if ($mark !== '') $chk($mark, 'image/png', IMAGETYPE_PNG);
+  $day = 'img_day_' . date('Ymd'); $n = (int)setting($day); if ($n >= 30) stop(429, 'That is 30 pictures today, which is the daily limit.');
+  $say = "Edit this real photo of a job site so it shows the concrete work finished. Make it look like a photo taken from the same spot with the same camera.\nThe finished job, in the contractor's words: $ask\n" . ($mark !== '' ? "The orange outline marks exactly where the new concrete goes. Fill that whole area, follow its edges and perspective, and leave no part of the outline in the picture.\n" : "Put the new concrete on the ground where the description says.\n") . 'Match the light, shadows, sharpness and grain of the photo. Give the slab believable thickness at its edges and clean ground against it. Keep everything outside the new concrete the same: buildings, fences, plants, vehicles, sky and framing. Add no people, vehicles, furniture, signs, words or logos.';
+  put($day, (string)($n + 1)); set_time_limit(240);
+  [$st, $b] = http((getenv('JT_OPENAI') ?: 'https://api.openai.com') . '/v1/images/edits', ['Content-Type: application/json', "Authorization: Bearer $key"], json_encode(['model' => setting('img_model') ?: 'gpt-image-2.6-sunburst', 'prompt' => $say, 'images' => [['image_url' => $pic]], 'size' => "{$w}x{$h}", 'quality' => 'high', 'output_format' => 'jpeg', 'output_compression' => 90, 'n' => 1] + ($mark !== '' ? ['markup' => ['image_url' => $mark]] : [])), 'OpenAI', 200);
+  $r = json_decode($b, true); if ($st !== 200) img_stop($st, $r); $x = $r['data'][0]['b64_json'] ?? ''; $i = $x !== '' ? @getimagesizefromstring((string)base64_decode($x)) : false;
+  if (!$i || $i[2] !== IMAGETYPE_JPEG) stop(502, 'OpenAI did not send a picture back. Try again.'); return ['photo' => 'data:image/jpeg;base64,' . $x];
+}
+function img_stop(int $st, ?array $r): never {
+  $m = (string)($r['error']['message'] ?? ''); $c = (string)($r['error']['code'] ?? ''); error_log("job tracker: openai $st $c $m");
+  if ($st === 401) stop(502, 'OpenAI did not accept the key. An owner can replace it in Settings.'); if (stripos($m, 'verif') !== false) stop(502, 'OpenAI wants the account verified before it makes pictures. Do that under Settings, Organization at platform.openai.com.');
+  if (preg_match('/quota|billing|credit/i', "$c $m")) stop(502, 'The OpenAI account is out of credit.'); if (preg_match('/moderation|safety/i', "$c $m")) stop(502, 'OpenAI would not edit that photo. Try one without people in it, or change the description.');
+  stop(502, 'OpenAI could not make the picture right now. Try again in a minute.');
 }
 function measure(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
@@ -712,13 +784,14 @@ function qb_quote(array $in): array {
 // One copy a day, kept 14 days here and also sent to Dropbox without sign-ins or keys.
 // The Test buttons in Settings. Each one really uses the service, and the last result is kept to show there.
 function test_link(string $k): array {
-  if (!in_array($k, ['dropbox', 'claude', 'quickbooks'], true)) stop(400, 'Pick a connection to test.');
-  if (!setting(['dropbox' => 'dbx_refresh', 'claude' => 'ai_key', 'quickbooks' => 'qb_refresh'][$k])) stop(409, 'That is not connected yet.');
+  if (!in_array($k, ['dropbox', 'claude', 'quickbooks', 'openai'], true)) stop(400, 'Pick a connection to test.');
+  if (!setting(['dropbox' => 'dbx_refresh', 'claude' => 'ai_key', 'quickbooks' => 'qb_refresh', 'openai' => 'img_key'][$k])) stop(409, 'That is not connected yet.');
   try {
     if ($k === 'dropbox') {
       $m = dbx('files/upload', ['path' => root() . '/Connection test ' . rid() . '.txt', 'mode' => 'add'], 'Job tracker connection test. Safe to delete.');
       dbx('files/delete_v2', ['path' => $m['id']]); $say = 'Saved a small test file and removed it.';
     } elseif ($k === 'claude') { claude(setting('ai_key'), ['max_tokens' => 16, 'messages' => [['role' => 'user', 'content' => 'Reply with OK.']]], 40); $say = 'Claude answered.'; }
+    elseif ($k === 'openai') { [$st, $b] = http((getenv('JT_OPENAI') ?: 'https://api.openai.com') . '/v1/models/' . (setting('img_model') ?: 'gpt-image-2.6-sunburst'), ['Authorization: Bearer ' . setting('img_key')], null, 'OpenAI', 30); if ($st !== 200) img_stop($st, json_decode($b, true)); $say = 'The key works. No picture was made.'; }
     else { $n = qb('companyinfo/' . setting('qb_realm'))['CompanyInfo']['CompanyName'] ?? ''; $say = $n !== '' ? "Reached the books for $n." : 'Reached your books.'; }
     $r = ['ok' => true, 'say' => $say];
   } catch (Stop $e) { $r = ['ok' => false, 'say' => $e->getMessage()]; }
@@ -731,7 +804,7 @@ function backup(): void {
   if (setting('qb_refresh') && (int)setting('qb_exp') < time() - 7 * 86400) try { qb_fresh(); } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); }   // unused for 100 days, the connection would end
   $dir = priv() . '/backups'; @mkdir($dir, 0700, true); $f = $dir . '/' . date('Y-m-d') . '.sqlite'; @unlink($f);
   db()->exec('VACUUM INTO ' . db()->quote($f)); chmod($f, 0600);
-  $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
+  $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'img_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
   foreach (array_slice(array_reverse(glob("$dir/*.sqlite")), 14) as $x) unlink($x);
   if (setting('dbx_refresh')) dbx('files/upload', ['path' => root() . '/_Job Tracker Backups/' . basename($f), 'mode' => 'overwrite', 'mute' => true], (string)file_get_contents($f), true);
 }
@@ -741,7 +814,7 @@ function run(string $a, array $in): mixed {
   switch ($a) {
     case 'state':
       $u = me();
-      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users')] + ($u ? ['feed' => (bool)one("SELECT 1 FROM settings WHERE k LIKE 'ics:%' AND v=?", [$u['id']]), 'dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] : []);
+      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users')] + ($u ? ['feed' => (bool)one("SELECT 1 FROM settings WHERE k LIKE 'ics:%' AND v=?", [$u['id']]), 'dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'openai' => (bool)setting('img_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] : []);
     case 'setup':                                  // first owner only, with the one-time code from the private folder
       $ip = 'setup'; limit([$ip => 10]);
       $code = trim((string)@file_get_contents(priv() . '/setup-code.txt'));
@@ -846,7 +919,7 @@ function run(string $a, array $in): mixed {
       $u = need_user(); $job = str($in, 'job'); need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
       return array_map(function ($r) {
         $d = json_decode($r['data'], true); $n = count($d['files']);
-        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...array_map(fn($x) => 'Extra: ' . mb_substr($x['desc'], 0, 60), $d['extras'] ?? []), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened'],
+        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...array_map(fn($x) => 'Extra: ' . mb_substr($x['desc'], 0, 60), $d['extras'] ?? []), ...array_map(fn($x) => 'Drawing: ' . mb_substr($x['title'], 0, 60), $d['drawings'] ?? []), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened'],
           'answers' => array_map(function ($a) { $x = json_decode($a['data'], true); return ['what' => $a['coll'] === 'quotes' ? 'Quote ' . $x['seen']['number'] : 'Extra', 'yes' => $x['yes'], 'name' => $x['name'], 'at' => $x['at'], 'total' => $x['total']]; }, q('SELECT coll,data FROM answers WHERE token=? ORDER BY at', [$r['token']])->fetchAll())];
       }, q('SELECT * FROM shares WHERE job_id=? AND expires>? ORDER BY at DESC', [$job, time()])->fetchAll());
     case 'share_off':
@@ -855,7 +928,7 @@ function run(string $a, array $in): mixed {
     case 'shared':                                 // the customer's page; no sign-in
       $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
       return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
-        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null];
+        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null, 'drawings' => $r['d']['drawings'] ?? []];
     case 'contract': return isset($in['rights']) ? set_contract($in) : (need_admin() ? contract() : []);
     case 'share_answer': return share_answer($in);
     case 'weather': return weather(need_user());
@@ -868,10 +941,12 @@ function run(string $a, array $in): mixed {
     case 'links':                                  // says what is connected; never returns a key
       need_admin(); $on = (bool)setting('qb_refresh'); $items = []; $err = null;
       if ($on) try { $items = array_map(fn($i) => ['id' => $i['Id'], 'name' => $i['Name']], array_values(array_filter(qb('query?query=' . rawurlencode('select Id, Name, Type from Item where Active = true maxresults 200'))['QueryResponse']['Item'] ?? [], fn($i) => $i['Type'] !== 'Category'))); } catch (Stop $e) { $err = $e->getMessage(); }
-      return ['notify' => (bool)setting('notify'), 'claude' => (bool)setting('ai_key'), 'today' => (int)setting('ai_day_' . date('Ymd')), 'qb' => $on, 'item' => setting('qb_item'), 'items' => $items, 'qbErr' => $err,
-        'tests' => array_map(fn($k) => json_decode((string)setting("test_$k"), true), ['dropbox' => 'dropbox', 'claude' => 'claude', 'quickbooks' => 'quickbooks'])];
+      return ['notify' => (bool)setting('notify'), 'openai' => (bool)setting('img_key'), 'pics' => (int)setting('img_day_' . date('Ymd')), 'claude' => (bool)setting('ai_key'), 'today' => (int)setting('ai_day_' . date('Ymd')), 'qb' => $on, 'item' => setting('qb_item'), 'items' => $items, 'qbErr' => $err,
+        'tests' => array_map(fn($k) => json_decode((string)setting("test_$k"), true), ['dropbox' => 'dropbox', 'claude' => 'claude', 'quickbooks' => 'quickbooks', 'openai' => 'openai'])];
     case 'test': need_admin(); return test_link(str($in, 'what'));
     case 'claude_key': need_admin(); $k = str($in, 'key', 300); if ($k !== '' && !str_starts_with($k, 'sk-ant-')) stop(400, 'A Claude API key starts with sk-ant-'); put('ai_key', $k ?: null); put('test_claude', null); return ['ok' => true];
+    case 'openai_key': need_admin(); $k = str($in, 'key', 300); if ($k !== '' && !str_starts_with($k, 'sk-')) stop(400, 'An OpenAI key starts with sk-'); put('img_key', $k ?: null); put('test_openai', null); return ['ok' => true];
+    case 'draw': return draw(need_user(), $in);
     case 'qb_item': need_admin(); put('qb_item', str($in, 'id') ?: null); return ['ok' => true];
     case 'qb_start':
       need_admin(); $i = str($in, 'client'); $s = str($in, 'secret'); if ($i !== '' && $s !== '') { put('qb_id', $i); put('qb_secret', $s); } elseif (!setting('qb_secret')) stop(400, 'Enter both QuickBooks keys.');
@@ -923,6 +998,8 @@ try {
   if ($a === 'read_photo') {
     $u = need_user(); $b = (string)file_get_contents('php://input', false, null, 0, 4000001); if ($b === '' || strlen($b) > 4000000) stop(400, 'That photo is too big to read.');
     $out = read_photo($u, is_string($_GET['what'] ?? null) ? $_GET['what'] : '', $b);
+  } elseif ($a === 'slab_photo') {
+    $u = need_user(); $b = (string)file_get_contents('php://input', false, null, 0, 9000001); $in = strlen($b) > 9000000 ? null : json_decode($b, true); if (!is_array($in)) stop(400, 'That photo is too big.'); $out = slab_photo($u, $in);
   } elseif ($a === 'upload_chunk') {
     $u = need_user(); $b = (string)file_get_contents('php://input', false, null, 0, MAX_CHUNK + 1); $n = strlen($b);
     $up = one('SELECT * FROM uploads WHERE id=? AND user_id=?', [(string)($_GET['id'] ?? ''), $u['id']]) ?? stop(404, 'That upload was not found.');

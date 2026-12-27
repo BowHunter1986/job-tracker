@@ -1,5 +1,5 @@
 // Used only on the website, not inside Claude: sign-in, saved data, sign-ins page and documents.
-const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'quotes', 'prices', 'studies', 'service', 'logs', 'pours', 'tickets', 'events', 'payments', 'types'];
+const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'quotes', 'prices', 'studies', 'drawings', 'service', 'logs', 'pours', 'tickets', 'events', 'payments', 'types'];
 export const TYPES = [['photos', 'Project photos'], ['plans', 'Plans and permits'], ['bid', 'Bid'], ['contract', 'Contract'], ['changes', 'Change orders'], ['invoices', 'Invoices'], ['receipts', 'Receipts'], ['other', 'Other files in the folder']];
 const OPEN = ['photos', 'plans'];
 
@@ -104,7 +104,7 @@ export async function connect(app) {
     rev = j.rev; const was = JSON.stringify([me.admin, me.money]); Object.assign(me, j.user); if (JSON.stringify([me.admin, me.money]) !== was) location.reload();
     for (const k of COLLS) { snaps[k] = j.docs[k]; }
     for (const k of COLLS) (subs[k] || []).forEach(f => f(snap(k)));
-    store.set('jt-cache', { user: me, st: { dropbox: st.dropbox, claude: st.claude, quickbooks: st.quickbooks }, docs: snaps });
+    store.set('jt-cache', { user: me, st: { dropbox: st.dropbox, claude: st.claude, openai: st.openai, quickbooks: st.quickbooks }, docs: snaps });
   }
   const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
   const refresh = () => busy ||= pull().catch(() => { if (queue.length || held) waiting(); else if (++late > 2) app.note('This may be out of date. Check your signal.'); }).finally(() => busy = null);
@@ -200,9 +200,9 @@ export async function connect(app) {
   const testing = new Set();
   async function loadLinks() {
     if (lbusy) return; lbusy = true; try { links = await call('links'); } catch (x) { links = { err: x.message, items: [], tests: {} }; } lbusy = false;
-    if (!links.err) { st.claude = links.claude; st.quickbooks = links.qb && links.item; } draw();
+    if (!links.err) { st.claude = links.claude; st.openai = links.openai; st.quickbooks = links.qb && links.item; } draw();
     // A new connection is tested once by itself, so green always means it really worked.
-    for (const [k, on] of [['dropbox', box?.on], ['claude', links.claude], ['quickbooks', links.qb]]) if (on && !links.tests[k]) test(k);
+    for (const [k, on] of [['dropbox', box?.on], ['claude', links.claude], ['quickbooks', links.qb], ['openai', links.openai]]) if (on && !links.tests[k]) test(k);
   }
   async function test(k) {
     if (testing.has(k)) return; testing.add(k); draw();
@@ -223,6 +223,7 @@ export async function connect(app) {
     return `<section class="card"><div class="conns" style="margin:0">
       ${link1('dropbox', 'Dropbox', box.on, 'Documents and photos need this.', box.root ? `Project folders are in ${esc(box.root)}.` : '', box.on ? b('dropOff', 'Disconnect', 'link') : b('dropbox', 'Connect Dropbox', 'go'))}
       ${link1('claude', 'Claude', links.claude, 'Reads receipts and truck tickets, and measures from photos. Add an API key from platform.claude.com.', `${links.today} of 40 photo checks used today.`, b('claudeKey', links.claude ? 'Change key' : 'Add key', links.claude ? 'link' : 'go'))}
+      ${link1('openai', 'OpenAI pictures', links.openai, 'Shows the finished concrete in a real photo of the site. Claude cannot make pictures, so this needs its own key from platform.openai.com, with a few dollars of credit.', `${links.pics} of 30 pictures made today.`, b('openaiKey', links.openai ? 'Change key' : 'Add key', links.openai ? 'link' : 'go'))}
       ${link1('quickbooks', 'QuickBooks', links.qb, 'Sends quotes and invoices. It needs a QuickBooks developer app first.', links.item ? '' : 'Pick an item below to finish.', links.qb ? b('qbOff', 'Disconnect', 'link') : b('qbKeys', 'Connect QuickBooks', 'go'), links.qb && links.items.length ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : '')}
     </div></section><section class="card"><h2>How to use QuickBooks with this</h2><ol class="how">
       <li><b>Quote.</b> Send it from here and let the customer sign here. A QuickBooks estimate is the same thing, so you can skip it.</li>
@@ -235,7 +236,7 @@ export async function connect(app) {
   function status() {
     if (me.admin && !users) setTimeout(loadUsers); else if (me.admin && !links && !lbusy) setTimeout(loadLinks);
     const one = (k, on) => { const t = links?.tests?.[k]; return !on ? ['new', 'Not connected'] : testing.has(k) ? ['info', 'Testing'] : t && !t.ok ? ['alert', 'Not working'] : t ? ['ok', 'Working'] : ['info', 'Connected']; };
-    return { people: users && `${users.filter(u => u.on).length} ${users.filter(u => u.on).length === 1 ? 'person' : 'people'}`, dropbox: one('dropbox', st.dropbox), claude: one('claude', st.claude), quickbooks: links?.qb && !links.item ? ['warn', 'Pick an item'] : one('quickbooks', st.quickbooks), alerts: links ? links.notify ? ['ok', 'On'] : ['new', 'Off'] : ['info', 'Checking'], feed: st.feed ? ['ok', 'Link is on'] : ['new', 'Off'] };
+    return { people: users && `${users.filter(u => u.on).length} ${users.filter(u => u.on).length === 1 ? 'person' : 'people'}`, dropbox: one('dropbox', st.dropbox), claude: one('claude', st.claude), openai: one('openai', st.openai), quickbooks: links?.qb && !links.item ? ['warn', 'Pick an item'] : one('quickbooks', st.quickbooks), alerts: links ? links.notify ? ['ok', 'On'] : ['new', 'Off'] : ['info', 'Checking'], feed: st.feed ? ['ok', 'Link is on'] : ['new', 'Off'] };
   }
   // The calendar link: read only, for Google, Apple or Outlook.
   let feed = '';
@@ -249,6 +250,7 @@ export async function connect(app) {
   const secretBox = (id, label) => `<label>${label}<input type="password" id="f-${id}" name="${id}" autocomplete="off"></label>`;
   const { FORMS, F: fld, D } = app;
   FORMS.claudeKey = () => ({ title: 'Claude API key', fields: [fld('k', '', 'html', secretBox('key', 'Key, starting with sk-ant-') + '<p class="small soft">Leave blank and save to remove it.</p>')], async save(v) { await call('claude_key', { key: v.key.trim() }); await loadLinks(); } });
+  FORMS.openaiKey = () => ({ title: 'OpenAI key', fields: [fld('k', '', 'html', secretBox('key', 'Key, starting with sk-') + '<p class="small soft">Leave blank and save to remove it. OpenAI may ask you to verify the account before it makes pictures. Set a monthly limit there so a mistake cannot run up a bill.</p>')], async save(v) { await call('openai_key', { key: v.key.trim() }); await loadLinks(); } });
   FORMS.qbKeys = () => ({ title: 'Connect QuickBooks', fields: [fld('k', '', 'html', `<p class="small soft">From your app at developer.intuit.com, under Production keys. Its redirect address must be ${esc(back)}</p>` + secretBox('client', 'Client ID') + secretBox('secret', 'Client secret'))], async save(v) { const r = await call('qb_start', { client: v.client.trim(), secret: v.secret.trim(), back }); location.href = r.url; await new Promise(() => { }); } });
   FORMS.measure = job => {
     const pics = (F[job]?.list || []).filter(x => x.type === 'photos' || /\.(jpe?g|png|heic|webp)$/i.test(x.name)).slice(0, 60);
@@ -267,20 +269,22 @@ export async function connect(app) {
   const url = t => `${new URL('share.html', location.href.split('#')[0])}#${t}`, hi = j => `Hi${j.client ? ' ' + j.client.split(' ')[0] : ''}, this is Jensen Custom Construction`;
   const mailOf = (j, job) => j.email || D.quotes.filter(q => q.jobId === job && q.email).pop()?.email || '';
   FORMS.sendPick = arg => {
-    const [job, qid] = arg.split('|'), l = F[job]?.list || [], qs = D.quotes.filter(q => q.jobId === job), xs = D.extras.filter(x => x.jobId === job && x.status === 'waiting'), box = (id, text, on) => `<label class="chk"><input type="checkbox" name="${id}"${on ? ' checked' : ''}>${text}</label>`;
+    const [job, qid] = arg.split('|'), l = F[job]?.list || [], qs = D.quotes.filter(q => q.jobId === job), xs = D.extras.filter(x => x.jobId === job && x.status === 'waiting'), ds = D.drawings.filter(x => x.jobId === job), box = (id, text, on) => `<label class="chk"><input type="checkbox" name="${id}"${on ? ' checked' : ''}>${text}</label>`;
     const g = types().map(([k, n]) => [k, n, l.filter(x => x.type === k)]).filter(x => x[2].length);
-    if (!qs.length && !xs.length && !l.length) return { title: 'Send to customer', info: 1, fields: [fld('h', '', 'html', `<p>There is nothing to send yet. Make a quote${st.dropbox ? ' or add photos and files' : ', or connect Dropbox to add photos and files'} first.</p>`)] };
+    if (!qs.length && !xs.length && !l.length && !ds.length) return { title: 'Send to customer', info: 1, fields: [fld('h', '', 'html', `<p>There is nothing to send yet. Make a quote${st.dropbox ? ' or add photos and files' : ', or connect Dropbox to add photos and files'} first.</p>`)] };
     return { title: 'Send to customer', saveText: 'Next', quiet: 1, long: 1, fields: [
       ...(qs.length || xs.length ? [fld('n', '', 'html', '<p class="soft small">They can approve quotes and extra work right on the page, for 30 days.</p>')] : []),
-      ...(qs.length ? [fld('q', '', 'html', '<h3>Quotes</h3>' + qs.map(q => box('q-' + esc(q.id), `Quote ${esc(q.number)}${q.title ? ', ' + esc(q.title) : ''}`, q.id === qid)).join(''))] : []),
+      ...(qs.length ? [fld('q', '', 'html', '<h3>Quotes</h3>' + qs.map(q => box('q-' + esc(q.id), `Quote ${esc(q.number)}${q.title ? ', ' + esc(q.title) : ''}`, q.id === qid)).join('') + (terms && !terms.address ? '<p class="small bad">Add your business address first, in Settings, Contracts. Oregon wants it on the contract.</p>' : ''))] : []),
+      ...(ds.length ? [fld('w', '', 'html', '<h3>Drawings</h3>' + ds.map(x => box('w-' + esc(x.id), esc(x.title), !!qid)).join(''))] : []),
       ...(xs.length ? [fld('x', '', 'html', '<h3>Extra work</h3>' + xs.map(x => box('x-' + esc(x.id), esc(x.desc))).join(''))] : []),
       ...g.map(([k, n, l]) => fld('g' + k, '', 'html', `<h3>${n}</h3>` + (k === 'photos' ? `<div class="pics pick">${l.map(x => `<label><input type="checkbox" name="f-${esc(x.id)}"><img alt="${esc(x.name)}" loading="lazy" src="api.php?a=thumb&id=${encodeURIComponent(x.id)}"></label>`).join('')}</div>` : l.map(x => box('f-' + esc(x.id), esc(x.name))).join('')))),
       ...(l.length ? [fld('d', '', 'html', '<button type="button" data-act="grab">Download the picked files</button>')] : [])],
       async save(v) {
-        const on = p => Object.keys(v).filter(k => k.startsWith(p) && v[k]).map(k => k.slice(2)), quotes = on('q-'), extras = on('x-'), files = on('f-'); if (!quotes.length && !extras.length && !files.length) throw new app.Bad('Tick what you want to send.');
-        const j = D.jobs.find(x => x.id === job) || {}, r = await call('share_make', { job, quotes, extras, files });
-        const what = [quotes.length && (quotes.length > 1 ? 'your quotes' : 'your quote'), extras.length && 'the extra work', files.length && (files.length > 1 ? 'some files' : 'a file')].filter(Boolean), last = what.pop(), list = (what.length ? what.join(', ') + ' and ' : '') + last;
-        share = { phone: j.phone || '', email: mailOf(j, job), msg: `${hi(j)}. Here ${what.length || quotes.length > 1 || last === 'some files' ? 'are' : 'is'} ${list} for ${j.name}.${quotes.length || extras.length ? ' You can approve on the page.' : ''} Open it here: ${url(r.token)}` };
+        const on = p => Object.keys(v).filter(k => k.startsWith(p) && v[k]).map(k => k.slice(2)), quotes = on('q-'), extras = on('x-'), files = on('f-'), drawings = on('w-'); if (!quotes.length && !extras.length && !files.length && !drawings.length) throw new app.Bad('Tick what you want to send.');
+        const lack = D.quotes.find(q => quotes.includes(q.id) && !/\b(pay|paid|payment|payments|due|deposit|down|cash|check|invoice|net)\b/i.test(q.terms || '')); if (lack) throw new app.Bad(`Say when payment is due in the terms of quote ${lack.number}. Oregon wants that in the contract.`);
+        const j = D.jobs.find(x => x.id === job) || {}, r = await call('share_make', { job, quotes, extras, files, drawings });
+        const what = [quotes.length && (quotes.length > 1 ? 'your quotes' : 'your quote'), extras.length && 'the extra work', drawings.length && (drawings.length > 1 ? 'the drawings' : 'the drawing'), files.length && (files.length > 1 ? 'some files' : 'a file')].filter(Boolean), last = what.pop(), list = (what.length ? what.join(', ') + ' and ' : '') + last;
+        share = { phone: j.phone || '', email: mailOf(j, job), msg: `${hi(j)}. Here ${what.length || quotes.length > 1 || last === 'some files' || last === 'the drawings' ? 'are' : 'is'} ${list} for ${j.name}.${quotes.length || extras.length ? ' You can approve on the page.' : ''} Open it here: ${url(r.token)}` };
         loadSent(job); setTimeout(() => app.open('sendTo'));
       } };
   };
@@ -312,7 +316,7 @@ export async function connect(app) {
       try { const r = await call('share_make', { job: j.id, extras: [id] }); share = { phone: j.phone || '', email: mailOf(j, j.id), msg: `${hi(j)} about ${j.name}. Extra work: ${String(e.desc).replace(/[.\s]+$/, '')}. Price: $${(+e.amount).toLocaleString('en-US')}, added to the job total. Please approve it before we start on it. Approve here: ${url(r.token)}` }; loadSent(j.id); app.open('sendTo'); } catch (x) { toast(x.message, null, 'bonk'); }
       b.disabled = false;
     },
-    async send(id, b) { const job = id.split('|')[0]; b.disabled = true; if (st.dropbox) { try { (F[job] ||= {}).list = await call('files', { job }); } catch (x) { toast(x.message); } } b.disabled = false; app.open('sendPick', id); },
+    async send(id, b) { const job = id.split('|')[0]; b.disabled = true; if (me.admin && !terms) try { terms = await call('contract'); } catch { } if (st.dropbox) { try { (F[job] ||= {}).list = await call('files', { job }); } catch (x) { toast(x.message); } } b.disabled = false; app.open('sendPick', id); },
     sendText() { const p = $('#f-phone').value.replace(/[^\d+]/g, ''); if (!p) { $('#ferr').textContent = 'Enter a phone number.'; return; } location.href = `sms:${p}?&body=${encodeURIComponent($('#f-msg').value)}`; },
     sendMail() { const e = $('#f-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(e)) { $('#ferr').textContent = 'Enter an email address.'; return; } location.href = `mailto:${encodeURIComponent(e).replace('%40', '@')}?subject=${encodeURIComponent('From Jensen Custom Construction')}&body=${encodeURIComponent($('#f-msg').value)}`; },
     async grab(id, b) {
@@ -325,5 +329,5 @@ export async function connect(app) {
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
-  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: job => (job && wx.points?.[wx.jobs?.[job]]) || wx.days || {}, wxAt: job => !!wx.jobs?.[job], place: () => wx, contract: () => terms, loadContract: async () => { terms = await call('contract'); draw(); }, saveContract: async v => { terms = await call('contract', v); draw(); }, saveZip: async z => { const r = await call('zip', { zip: z }); wx.zip = r.zip; wx.place = r.place; loadWx(); return r; }, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: job => (job && wx.points?.[wx.jobs?.[job]]) || wx.days || {}, wxAt: job => !!wx.jobs?.[job], place: () => wx, contract: () => terms, loadContract: async () => { terms = await call('contract'); draw(); }, saveContract: async v => { terms = await call('contract', v); draw(); }, saveZip: async z => { const r = await call('zip', { zip: z }); wx.zip = r.zip; wx.place = r.place; loadWx(); return r; }, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, paint: () => st.openai && me.money, painting: v => call('slab_photo', v), drawIt: v => call('draw', v), sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }

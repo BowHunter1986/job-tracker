@@ -1,5 +1,7 @@
 # Job tracker
 
+[How to use it](manual.html) is the owner's manual. In the app it is under Settings.
+
 A phone-first app for a small concrete and building contractor: jobs, hours, equipment, costs, receipts, permits, checklists, documents and quotes.
 
 See [PLAN.md](PLAN.md) for what works, what is next, and how to work on the code.
