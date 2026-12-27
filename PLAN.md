@@ -43,7 +43,7 @@ It should also be:
 ## Decided
 
 - Build our own app instead of buying one.
-- It is a private web app with its own saved data, run as a Claude artifact.
+- It will be a private web app hosted on Hostinger. Version 1 runs as a Claude artifact until that is ready.
 - QuickBooks stays the official books, and the CPA keeps payroll. The app does not replace either one.
 - Cost categories use the same numbers as QuickBooks, so the two can be compared.
 - Try it on one real job before adding features.
@@ -58,7 +58,25 @@ It should also be:
 - [x] List of what needs attention
 - [x] CSV downloads
 
-## Next: try it on a real job
+## Next: move to Hostinger
+
+Version 1 gets its sign-in and saved data from Claude. On Hostinger the app needs its own. The screens and the math can stay mostly as they are.
+
+- [ ] Choose a hosting plan and a web address
+- [ ] Server code between the page and the data. Proposed: Node.js, which Hostinger web plans run
+- [ ] Database for jobs, people, hours, costs and extras. Proposed: MySQL, included with Hostinger
+- [ ] Sign-in for each person. No public sign-up. The server checks the sign-in on every read and save, not only the page
+- [ ] Passwords stored hashed, HTTPS only, and a limit on failed sign-ins
+- [ ] Decide who may see pay rates and profit
+- [ ] Daily database backup, with one test restore
+- [ ] Move the saved version 1 data over, then check that the totals match
+- [ ] Automatic updates from this repository, after the owner approves a change
+
+Database passwords and keys go in Hostinger's settings, never in this repository. Do not put `index.html` on a public site as it is: it will only show a sign-in message, because its data is in Claude.
+
+Open question: move first, or try version 1 on a real job while the Hostinger version is built?
+
+## Try it on a real job
 
 - [ ] Use it on a real phone at a job site, including with poor signal
 - [ ] Get both people entering information
@@ -81,8 +99,8 @@ Not in order, and not promised. The trial job decides what comes first.
 ## Known limits
 
 - Needs an internet connection to save.
-- Each user needs a Claude sign-in and an invitation to the app.
-- Pushing to this repository does not update the live app. The owner reviews the change, then updates the app through Claude.
+- Until the move to Hostinger, each user needs a Claude sign-in and an invitation to the app.
+- Until the move, pushing to this repository does not update the live app. The owner reviews the change, then updates the app through Claude.
 
 ## What success looks like
 
@@ -92,6 +110,6 @@ Three finished jobs, each showing the estimate, the actual cost, the biggest mis
 
 1. Make a branch and open a pull request that says what changed and why.
 2. Run `python3 tests/test_app.py`. It uses made-up data and checks the math and the phone layout.
-3. Keep it to one file with no build step unless we agree to change that.
+3. Version 1 is one file with no build step. The Hostinger version will add server code, so agree on its layout before starting.
 4. Keep saved data working: do not rename collections or fields without a plan to convert what is already saved.
 5. **This repository is public.** Never commit customer names, addresses, prices, hours, pay, passwords or keys. Use made-up data in tests, issues and screenshots.
