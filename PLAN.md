@@ -67,3 +67,7 @@ Taken from the company logo. Orange is an accent only: the slanted bar under the
 4. Keep saved data working. Do not rename collections or fields without a plan to convert what is already saved
 5. Check access on the server, in `api.php`. Hiding something on the page is not enough
 6. **This repository is public.** Never commit customer names, addresses, prices, hours, pay, passwords or keys. Use made-up data in tests, issues and screenshots
+
+## Finding your way around
+
+The open tab is filled in. Each section has its own color (Jobs blue, Time olive, Quotes plum, More gray), and the bar under the logo and the page title match it. Orange is kept for the main action buttons. The idea of colored, filled tabs with counts comes from TDC Supply Room.

@@ -10,7 +10,7 @@
 <script>if(!window.claude)try{const t=localStorage.getItem("jt-look");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40);--sign:#ff9f45;--deep:#f26a1b;--slab:light-dark(#c3c7c9,#5d6163);--bad:light-dark(#b00020,#ff9a9a);--speck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cg fill='%23000' fill-opacity='.2'%3E%3Ccircle cx='7' cy='6' r='1.2'/%3E%3Ccircle cx='24' cy='15' r='1.6'/%3E%3Ccircle cx='41' cy='5' r='1'/%3E%3Ccircle cx='53' cy='18' r='1.3'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Ccircle cx='15' cy='19' r='1'/%3E%3Ccircle cx='33' cy='9' r='1.1'/%3E%3Ccircle cx='48' cy='11' r='.8'/%3E%3C/g%3E%3C/svg%3E")}
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40);--sign:#ff9f45;--deep:#f26a1b;--fill:light-dark(#fff,#141414);--sec:var(--jobs);--jobs:light-dark(#24477f,#8fb0ea);--time:light-dark(#4c5a2c,#adc07c);--quotes:light-dark(#6b3a78,#d0a4dd);--more:light-dark(#46575b,#a3b6bb);--slab:light-dark(#c3c7c9,#5d6163);--bad:light-dark(#b00020,#ff9a9a);--speck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cg fill='%23000' fill-opacity='.2'%3E%3Ccircle cx='7' cy='6' r='1.2'/%3E%3Ccircle cx='24' cy='15' r='1.6'/%3E%3Ccircle cx='41' cy='5' r='1'/%3E%3Ccircle cx='53' cy='18' r='1.3'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Ccircle cx='15' cy='19' r='1'/%3E%3Ccircle cx='33' cy='9' r='1.1'/%3E%3Ccircle cx='48' cy='11' r='.8'/%3E%3C/g%3E%3C/svg%3E")}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",Arial,sans-serif;overflow-x:clip}
@@ -31,25 +31,28 @@ main{max-width:1000px;margin:auto;padding:18px 16px 90px;display:grid;gap:22px}
 <body>
 <style>
 /* The header ends in the logo's rising bar */
-header{position:relative;background:var(--card);margin-bottom:12px}header::after{content:'';position:absolute;left:0;right:0;top:100%;height:12px;background:var(--sign);clip-path:polygon(0 0,100% 0,100% 3px,0 100%)}
+header{position:relative;background:var(--card);margin-bottom:12px}header::after{content:'';position:absolute;left:0;right:0;top:100%;height:12px;background:var(--sec);clip-path:polygon(0 0,100% 0,100% 3px,0 100%)}
 .logo{display:block;height:52px;width:auto}#look{border-color:var(--line);font-size:15px}
 header{padding-top:env(safe-area-inset-top,0px)}header>div{max-width:1000px;margin:auto;padding:14px 16px 0}
-nav{display:flex;gap:4px;margin-top:12px}
-nav button{border:0;background:var(--sign);color:#141414;font-weight:800;margin:0 6px 6px}nav.few .m{display:none}
-nav a{padding:10px 16px;color:var(--ink);font-weight:600;text-decoration:none;border-top:4px solid transparent;min-height:44px}
-nav a[aria-current]{border-color:var(--sign);font-weight:800}
+/* Each section has its own color: the open tab is filled with it, and the bar and page title match */
+body[data-sec=hours]{--sec:var(--time)}body[data-sec=quotes]{--sec:var(--quotes)}body[data-sec=people]{--sec:var(--more)}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ttl{display:flex;gap:10px;align-items:center;color:var(--sec);font-size:32px;margin-bottom:-8px}.ttl .ic{width:28px;height:28px}
+nav{display:flex;gap:6px;margin-top:12px;padding-bottom:8px}
+nav button{border:0;background:var(--sign);color:#141414;font-weight:800;margin:0 6px;display:flex;gap:8px;align-items:center;justify-content:center}nav.few .m{display:none}
+nav a{display:flex;gap:8px;align-items:center;padding:4px 16px;color:var(--soft);font-weight:600;text-decoration:none;border-radius:8px;min-height:44px}
+nav a[aria-current]{background:var(--sec);color:var(--fill);font-weight:800}
 nav[hidden]{display:none}
 /* On a phone the menu sits at the bottom, in reach of a thumb */
 @media(max-width:700px){header>div{padding-block:10px 8px}.logo{height:42px}
-nav{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;gap:0;background:var(--card);padding:0 4px env(safe-area-inset-bottom,0px);border-top:1px solid var(--line);align-items:stretch}
-nav a{flex:1;display:grid;place-items:center;padding:0 2px 4px;min-height:56px;font-size:15px}
-nav button{order:0;flex:1.15;margin:5px 4px;min-height:48px;padding:4px}
+nav{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;background:var(--card);padding:5px 5px calc(5px + env(safe-area-inset-bottom,0px));gap:4px;border-top:1px solid var(--line);align-items:stretch}
+nav a,nav button{flex:1;flex-direction:column;justify-content:center;gap:1px;padding:4px 2px;min-height:54px;font-size:14px;line-height:1.2}nav button{margin:0}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(74px + env(safe-area-inset-bottom,0px))!important}}
 #note{background:var(--ink);color:var(--bg);padding:10px 16px;text-align:center}
 #note:empty{display:none}
 </style>
 <header><div><div class="row sp"><h1><img class="logo" src="logo.webp" alt="Jensen job tracker" width="560" height="224"></h1><button type="button" id="look" hidden></button></div>
-<nav aria-label="Main"><a href="#jobs">Jobs</a><a href="#hours">Time</a><button type="button" data-act="add">Add</button><a href="#quotes" class="m">Quotes</a><a href="#people">More</a></nav></div></header>
+<nav aria-label="Main"><a href="#jobs" data-ic="jobs">Jobs</a><a href="#hours" data-ic="time">Time</a><button type="button" data-act="add" data-ic="add">Add</button><a href="#quotes" class="m" data-ic="quotes">Quotes</a><a href="#people" data-ic="more">More</a></nav></div></header>
 <div id="note" role="status"></div>
 <style>
 .job{display:block;width:100%;text-align:left;border:0;padding:18px;font-weight:400;background:var(--card);border-radius:12px}
@@ -65,10 +68,12 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:c
 .list{list-style:none;margin:8px 0 0;padding:0}.list li{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .list li>div:first-child{flex:1;overflow-wrap:anywhere}.list .amt{font-weight:800;white-space:nowrap}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}.pics a{aspect-ratio:1;background:var(--slab);border-radius:6px;overflow:hidden}.pics img{width:100%;height:100%;object-fit:cover;display:block;font-size:13px}main a{color:inherit}
-.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0;margin:-8px 0}
-.tabs button{flex:none;border-color:var(--line);background:var(--card);padding:4px 14px}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0;margin:-8px 0}
+.tabs>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.tabs button{display:flex;gap:8px;align-items:center;justify-content:center;border:0;padding:4px;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--sec);color:var(--fill);font-weight:800}
+.cnt{min-width:22px;padding:0 6px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:800;line-height:22px;text-align:center}.tabs [aria-selected=true] .cnt{background:var(--fill);color:var(--sec)}
 .stack{display:grid;gap:18px}
-@media(max-width:700px){.stack{gap:12px}.acts{flex-wrap:nowrap;gap:8px}.acts button{flex:1 1 auto;padding:4px 8px;font-size:15px}.tabs{gap:4px}.tabs button{padding:4px 9px;font-size:15px}}.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border:2px solid var(--ink);border-radius:8px;font-weight:600;text-decoration:none}
+@media(max-width:700px){.stack{gap:12px}.acts{flex-wrap:nowrap;gap:8px}.acts button{flex:1 1 auto;padding:4px 8px;font-size:15px}.tabs button{position:relative;flex-direction:column;gap:1px;min-height:52px;padding:4px 0;font-size:13px;line-height:1.2}.tabs button[aria-selected=true]{font-weight:600}.cnt{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;padding:0 4px;font-size:12px;line-height:18px}}.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border:2px solid var(--ink);border-radius:8px;font-weight:600;text-decoration:none}
 .pick label{position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--slab)}.pick input{position:absolute;left:6px;top:6px;margin:0;width:28px;height:28px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid2 button{min-height:64px;font-size:17px}
 .ql{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.ql>:first-child{grid-column:1/-1}.ql label{font-size:14px}.ql .link{justify-self:start;grid-column:1/-1}
@@ -110,6 +115,9 @@ const mem={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v
 // Number = QuickBooks category
 const CATS=[['5381','Ready-mix concrete'],['5382','Rock and base'],['5383','Lumber, forms and rebar'],['5384','Other materials'],['5390','Concrete pumping'],['5391','Equipment rental'],['5371','Subcontractors'],['5392','Hauling, dump and other'],['5393','Permits and plans']];
 const catName=k=>(CATS.find(c=>c[0]===k)||[0,'Other'])[1];
+const IC={jobs:'M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6',time:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',add:'M12 5v14M5 12h14',quotes:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',more:'M4 6h16M4 12h16M4 18h16',over:'M4 20V10M10 20V4M16 20v-7M22 20H2',list:'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h8M13 17h8',money:'M12 3v18M17 7c-1-1.500-3-2-5-2-6 0-6 6.500 0 7s6 7 0 7c-2 0-4-.5-5-2',files:'M3 6h6l2 3h10v11H3z'};
+const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+document.querySelectorAll('nav [data-ic]').forEach(a=>a.insertAdjacentHTML('afterbegin',ic(a.dataset.ic)));
 const STAT=['Bid','Scheduled','In progress','Finished','Lost'];
 const XS={waiting:'Waiting for a yes',approved:'Approved, not billed',billed:'Billed',declined:'Declined'};
 const D={jobs:[],people:[],machines:[],hours:[],equip:[],costs:[],extras:[],checks:[],permits:[],quotes:[],prices:[],studies:[]};
@@ -161,7 +169,7 @@ function vJobs(){
 const callLinks=j=>[j.phone&&`<a class="btn" href="tel:${esc(j.phone.replace(/[^\d+]/g,''))}">Call ${esc(j.phone)}</a>`,j.address&&`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(j.address)}" target="_blank" rel="noopener">Directions</a>`].filter(Boolean).join('');
 function vJob(j){
   const s=sums(j),keys=['labor','equip',...CATS.map(c=>c[0])].filter(k=>N(s.est[k])||(k==='labor'?s.hours:k==='equip'?s.eqHours:s.cat[k]));
-  const open=D.checks.filter(c=>c.jobId===j.id&&!c.done).length,T=[['over','Overview'],['list','Checklist'+(open?` (${open})`:'')],['time','Time'],...(money()?[['money','Costs']]:[]),...(host?[['files','Files']]:[])];
+  const open=D.checks.filter(c=>c.jobId===j.id&&!c.done).length,T=[['over','Overview'],['list','Checklist',open],['time','Time'],...(money()?[['money','Costs']]:[]),...(host?[['files','Files']]:[])];
   if(!T.some(t=>t[0]===tab))tab='over';
   const time=()=>`<section class="card"><h2>Man hours</h2>${hoursList(s.h,false)}</section><section class="card"><h2>Equipment hours</h2>${hoursList(s.eq,false,'equipEdit')}</section>`;
   const body={
@@ -186,7 +194,7 @@ function vJob(j){
   <div><div class="row sp"><h2 style="font-size:28px">${esc(j.name)}</h2><span class="tag">${esc(j.status)}</span></div>${j.client||j.address?`<p class="soft">${[j.client,j.address].filter(Boolean).map(esc).join(', ')}</p>`:''}</div>
   ${callLinks(j)?`<div class="row">${callLinks(j)}</div>`:''}
   <div class="row acts">${btn('log','Log hours',j.id,'go')}${money()?btn('cost','Add a cost',j.id)+btn('extra','Add an extra',j.id):''}</div>
-  <div class="tabs" role="tablist">${T.map(([k,n])=>`<button type="button" role="tab" data-act="tab" data-tab="${k}" data-id="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div>
+  <div class="tabs"><div role="tablist" aria-label="Project">${T.map(([k,n,c])=>`<button type="button" role="tab" data-act="tab" data-tab="${k}" data-id="${k}" aria-selected="${k===tab}">${ic(k)}${n}${c?`<span class="cnt" aria-label="${c} left">${c}</span>`:''}</button>`).join('')}</div></div>
   ${body[tab]()}</div>`;
 }
 // Project details, permits and checklists: everyone on the project sees these.
@@ -265,10 +273,10 @@ function draw(){
   if(!ready)return;
   const r=location.hash.slice(1)||'jobs',j=r.startsWith('job-')&&byId('jobs',r.slice(4));
   const q=money()&&r.startsWith('quote-')&&byId('quotes',r.slice(6)),f=document.activeElement?.id==='find';
-  $('#view').innerHTML=j?vJob(j):q?vQuote(q):r==='quotes'&&money()?vQuotes():r==='hours'?vHours():r==='people'?vPeople():vJobs();
+  const s=q?'quotes':!j&&['hours','people',...(money()?['quotes']:[])].includes(r)?r:'jobs';document.body.dataset.sec=s;
+  $('#view').innerHTML=(j||q?'':`<h2 class="ttl">${({jobs:ic('jobs')+'Jobs',hours:ic('time')+'Time',quotes:ic('quotes')+'Quotes',people:ic('more')+'More'})[s]}</h2>`)+(j?vJob(j):q?vQuote(q):r==='quotes'&&money()?vQuotes():r==='hours'?vHours():r==='people'?vPeople():vJobs());
   if(f&&$('#find')){$('#find').focus();$('#find').setSelectionRange(find.length,find.length)}
-  const S=$('.tabs [aria-selected=true]');S?.parentNode.scrollTo(S.offsetLeft-60,0);
-  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+(q?'quotes':['hours','people','quotes'].includes(r)?r:'jobs')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+s?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
 
 // ---------- forms
