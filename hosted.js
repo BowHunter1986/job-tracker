@@ -318,5 +318,5 @@ export async function connect(app) {
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
-  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }
