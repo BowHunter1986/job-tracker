@@ -10,6 +10,36 @@ One place to run every job, so the owner can see what a job really cost against 
 - Two people enter information. The rest of the crew does not.
 - Mostly used on a phone at the job site, sometimes on a computer.
 
+## What the owner wants
+
+One central place for everything about a job, with the files backed up to organized Dropbox folders.
+
+| Wanted | In the app now | Still missing |
+|---|---|---|
+| Hours | Daily hours by person and job, weekly totals | Nothing known yet |
+| Manpower | Who worked, on which day | Planning who goes where ahead of time |
+| Materials | Cost by category | Quantities, such as yards of concrete |
+| Equipment | Rental cost only | Which machines were on the job, and their hours |
+| Dates | Start and finish | A schedule or calendar |
+| Permits | Cost, and the notes box | Number, status, inspections |
+| Locations | Address as text | Map or directions |
+| Quotes | Price, estimate, and Bid or Lost status | Building and sending a quote |
+| Notes | One notes box per job | Dated notes |
+| Plans and design | Nothing | Storing or linking drawings |
+| Files backed up to Dropbox | CSV downloads by hand | Automatic backup and job folder links |
+
+It should also be:
+
+- Quick to use on a phone, with large buttons and plain words
+- Clear about money: what was estimated, what was spent, what is left
+- Good at catching missed money, such as extras that were never approved or billed
+
+### Questions for the owner
+
+- Which missing item would help most on the next job?
+- Should quotes be built here, or stay in QuickBooks?
+- Is linking to Dropbox folders enough, or should files open inside the app?
+
 ## Decided
 
 - Build our own app instead of buying one.
