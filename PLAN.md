@@ -51,7 +51,7 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 
 ## Look
 
-Taken from the company logo. Orange is an accent only: the slanted bar under the header, the main button, and money spent. Backgrounds are white, black and concrete grey. Headings use Barlow Condensed, like the logo's lettering. Check changes in both light and dark.
+Taken from the company logo. Orange is an accent only: the main buttons and money spent. Backgrounds are white, black and concrete grey. Headings use Barlow Condensed, like the logo's lettering. Check changes in both light and dark.
 
 ## Known limits
 
