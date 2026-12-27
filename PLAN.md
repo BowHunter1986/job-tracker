@@ -16,6 +16,14 @@ One place to run every job, so the owner can see what a job really cost against 
 - [x] Quotes with a price list, a concrete calculator, and a printable page
 - [x] Works with no signal: entries wait on the phone and send later. Files need a signal
 - [x] Can be added to a phone's home screen like an app
+- [x] The phone menu is Jobs, Quotes, Calendar and More. Equipment, Time sheet and Settings are under More. On a wide screen Equipment is in the bar and the rest is under the initials. Each job in progress has Log work and Log expense on its card
+- [x] Job types, each with a starter checklist the owner can edit. A new job gets its list by itself, and every job shows its next step with a Done button
+- [x] Customers approve a quote or an extra from their link, for 30 days
+- [x] Log work: hours, machines, what got done, weather and photos in one form, and a daily report to print
+- [x] Pours and truck tickets, yards in against yards ordered, and a weather warning
+- [x] Calendar of pours, pump times, inspections, job starts and past work days, and a private link to see it in Google Calendar
+- [x] Payments by date, and what each customer still owes
+- [x] Quiet sounds and small effects, with an off switch for each device
 - [x] Daily backup, kept 14 days
 - [x] Light mode, dark mode, or same as the phone
 
@@ -23,7 +31,7 @@ One place to run every job, so the owner can see what a job really cost against 
 
 | Connection | What it does | What it needs |
 |---|---|---|
-| Dropbox | Makes a folder for each project with 01 Bid, 02 Contract, 03 Plans and Permits, 04 Photos, 05 Change Orders, 06 Invoices and 07 Receipts. Files added on either side show on the other | The owner presses Connect Dropbox on the More page. The Dropbox app is made and can open only its own folder |
+| Dropbox | Makes a folder for each project with 01 Bid, 02 Contract, 03 Plans and Permits, 04 Photos, 05 Change Orders, 06 Invoices and 07 Receipts. Files added on either side show on the other | The owner presses Connect Dropbox in Settings, under Connections. The Dropbox app is made and can open only its own folder |
 | Claude | Measures from up to 6 photos, draws a plan with lengths, and starts a quote | An Anthropic API key |
 | QuickBooks | Saves a quote as an estimate, emails it, and makes the invoice from it | An Intuit developer app with production keys |
 
@@ -33,7 +41,7 @@ Photo measurements are estimates. The app says to check with a tape before biddi
 
 We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Foreman, Projul and concrete calculator apps.
 
-- Reviewers complain about weak phone versions and hard-to-find menus. So the phone menu sits at the bottom, with one Add button on every screen
+- Reviewers complain about weak phone versions and hard-to-find menus. So the phone menu sits at the bottom with four items, and adding things happens inside a job
 - Daily hours, photos and notes are what crews use most. So each is two taps away
 - Concrete contractors figure extra for waste. So the calculator adds it
 - Poor signal is normal on a jobsite. So hours save without one
@@ -43,11 +51,9 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 1. Connect Dropbox, then try one real job from start to finish
 2. Connect Claude and compare its measurements with a tape on three jobs
 3. Connect QuickBooks and send one test quote to the owner's own email
-4. Pour tickets: truck, yards, time and ticket photo, matched against yards ordered
-5. Daily log: weather, who was there, work done, and photos in one report
-6. Machine hour meters and service reminders
-7. Calendar for pours, pump and inspections
-8. Customer approval of a quote or an extra from a link
+4. A text or email to the owner when a customer approves. Today it only shows under Needs you
+5. Photos marked before, during and after, and drawing on a photo
+6. Spanish screens, if the crew wants them
 
 ## Look
 
@@ -70,20 +76,33 @@ Taken from the company logo. Orange is an accent only: the main buttons and mone
 
 ## Finding your way around
 
-The open tab is filled in. Each section has its own color (Jobs blue, Time olive, Quotes plum, More gray), and the bar under the logo and the page title match it. Orange is kept for the main action buttons. The idea of colored, filled tabs with counts comes from TDC Supply Room.
+The open tab is filled in. Each section has its own color (Jobs blue, Quotes plum, Calendar brown, Equipment teal, Time olive, Settings gray), and the bar under the logo and the page title match it. Orange is kept for the main action buttons. The colored tabs, status stripes, Settings tiles, sounds and effects follow the Dental Office Suite.
+
+- Red needs someone now, orange soon, green is done or good news. The same everywhere
+- Fill in what the app can know, and put rarely used fields in a closed group. Ask for each thing once: the customer's name, phone and email live on the job, and quotes read them from there
+- Hints sit behind a small (i)
+- Sounds play only after the person's own tap: tick, untick, chime (saved), finish (a whole list, paid in full), whoosh (undo), bonk (not saved)
 
 ## Equipment
 
-The equipment list is kept on the More page. The Equipment tab shows each machine's hours or miles, what service is due, and its history. Machine hours are logged on a job with the crew's hours, and they count toward the next service from the last meter reading. Anyone signed in can log service. Only people who can see money see or enter the cost.
+The Equipment tab is the only place machines are listed. It shows each machine's hours or miles, what service is due, and its history. Machine hours are logged on a job with the crew's hours, and they count toward the next service from the last meter reading. Anyone signed in can log service. Only people who can see money see or enter the cost.
 
 ## Connections
 
-Each connection on the More page has a box: green when the last test worked, red when it did not, plain when it is not connected. Test really uses the service: Dropbox saves and removes a small file, Claude answers one word, QuickBooks reads the company name. A new connection tests itself once.
+Each connection in Settings has a box: green when the last test worked, red when it did not, plain when it is not connected. Test really uses the service: Dropbox saves and removes a small file, Claude answers one word, QuickBooks reads the company name. A new connection tests itself once.
 
 ## Import and export
 
-More > Import and export. Every list exports to CSV, and the same columns can be imported. Import shows what is new, what will be updated and what has a problem before anything is saved, and can be undone right after. Names match existing jobs, people, machines and prices. The equipment list goes in this way once it is finished.
+Settings > Import and export. Every list exports to CSV, and the same columns can be imported. Import shows what is new, what will be updated and what has a problem before anything is saved, and can be undone right after. Names match existing jobs, people, machines and prices. The equipment list goes in this way once it is finished.
 
 ## Sending things to a customer
 
-"Send to customer" in a job makes a private link to the quotes, photos and files that were picked. The owner texts or emails it from his own phone or email, so the app needs no mail or text service. The page needs no sign-in. A link holds a copy of the quote as it was, works for 60 days, shows when it was opened, and can be turned off on the job's Files tab. Later: let the customer approve a quote from that page.
+"Send to customer" in a job makes a private link to the quotes, photos and files that were picked. The owner texts or emails it from his own phone or email, so the app needs no mail or text service. The page needs no sign-in. A link holds a copy of the quote as it was, works for 60 days, shows when it was opened, and can be turned off on the job's Files tab.
+
+The customer types their name to approve or turn down each quote or extra. The server saves the name, the time and a copy of exactly what they saw. It accepts one answer for each item, refuses if the quote or extra was changed after it was sent, and refuses anyone signed in to the app. Approving a quote on a Bid sets the job price and moves it to Scheduled.
+
+## Forecast and calendar link
+
+The forecast is for Toledo, Oregon, from the National Weather Service. It is free, needs no key, and is kept 3 hours. If it cannot be reached, nothing else is affected.
+
+The calendar link is made in Settings by each person and shows only the projects they can see, with no prices. It is one way: change things here, not in Google. Google decides how often it checks.

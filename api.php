@@ -9,8 +9,8 @@ const TYPES = ['bid' => '01 Bid', 'contract' => '02 Contract', 'plans' => '03 Pl
 const OPEN_TYPES = ['plans', 'photos'];          // what people without money access may see
 const MAX_FILE = 524288000;                      // 500 MB
 const MAX_CHUNK = 5242880;
-const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines
-  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'address' => 's', 'status' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's'],
+const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines, f = list of file ids, h = time of day
+  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's'],
   'people' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n'],
   'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b'],
@@ -22,11 +22,28 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'extras' => ['jobId' => 's', 'desc' => 's', 'amount' => 'n', 'date' => 's', 'status' => 's', 'how' => 's', 'okDate' => 's'],
   'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's'],
   'prices' => ['name' => 's', 'unit' => 's', 'price' => 'n', 'active' => 'b', 'order' => 'n'],
+  'logs' => ['jobId' => 's', 'date' => 's', 'weather' => 's', 'hi' => 'n', 'lo' => 'n', 'work' => 's', 'problems' => 's', 'files' => 'f'],
+  'pours' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'what' => 's', 'ordered' => 'n', 'supplier' => 's', 'mix' => 's', 'pump' => 's', 'pumpTime' => 'h', 'note' => 's'],
+  'tickets' => ['jobId' => 's', 'pourId' => 's', 'date' => 's', 'time' => 'h', 'truck' => 's', 'number' => 's', 'yards' => 'n', 'note' => 's', 'fileId' => 's'],
+  'events' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'kind' => 's', 'title' => 's', 'note' => 's'],
+  'payments' => ['jobId' => 's', 'date' => 's', 'amount' => 'n', 'how' => 's', 'note' => 's'],
+  'types' => ['name' => 's', 'steps' => 's', 'order' => 'n'],   // kinds of job; steps is the starter checklist, one on each line
   'studies' => [],                               // written only by the server, from Claude's answers
 ];
-const SHARED = ['people', 'machines', 'prices'];           // lists not tied to one project
-const PRIVATE_COLLS = ['costs', 'extras', 'quotes', 'prices', 'studies']; // never sent to people without money access
-const CREW = ['hours', 'equip', 'checks'];       // what people without money access may add or change
+const SHARED = ['people', 'machines', 'prices', 'types'];           // lists not tied to one project
+const PRIVATE_COLLS = ['costs', 'extras', 'quotes', 'prices', 'studies', 'payments']; // never sent to people without money access
+const CREW = ['hours', 'equip', 'checks', 'logs', 'tickets'];   // what people without money access may add or change
+
+const SENT = ['quotes' => ['number', 'date', 'title', 'customer', 'lines', 'note', 'terms'], 'extras' => ['desc', 'amount', 'date']];   // what a customer link shows
+const START_TYPES = [                            // to begin with; the owner changes them in Settings
+  'flatwork' => ['Driveway, patio or slab', ['Call 811 and get utilities marked', 'Permit approved and on site', 'Dig and base ready', 'Forms set, braced and checked for grade', 'Rebar tied and on chairs', 'Inspection passed before the pour', 'Concrete, pump and extra help booked', 'Concrete poured and finished', 'Joints cut and surface cured', 'Forms stripped and site cleaned', 'Final photos taken', 'Extras approved and billed']],
+  'foundation' => ['Foundation', ['Call 811 and get utilities marked', 'Permit and plans on site', 'Corners and heights laid out', 'Footings dug and checked', 'Footing forms and rebar set', 'Footing inspection passed', 'Footings poured', 'Wall forms, rebar and anchor bolts set', 'Wall inspection passed', 'Walls poured', 'Forms stripped, drains and waterproofing in', 'Backfilled and site cleaned', 'Final photos taken']],
+  'wall' => ['Retaining wall', ['Call 811 and get utilities marked', 'Permit and engineering checked', 'Dug and base packed', 'Footing or first row level', 'Drain rock and pipe in', 'Wall built to height', 'Backfilled and packed in layers', 'Final inspection passed', 'Site cleaned and final photos taken']],
+  'dirt' => ['Dirt work', ['Call 811 and get utilities marked', 'Permit and erosion control in place', 'Grades marked', 'Cleared and topsoil set aside', 'Cut and fill done', 'Packed and checked for grade', 'Extra dirt hauled off', 'Final photos taken']],
+  'building' => ['Building or remodel', ['Permit approved and on site', 'Materials ordered', 'Demo and prep done', 'Framing done', 'Plumbing and electrical roughed in', 'Rough inspections passed', 'Closed in and finished', 'Final inspection passed', 'Walked through with the customer', 'Cleaned up and final photos taken']],
+];
+const ANSWER_DAYS = 30;                          // a customer can approve for this long; the link itself opens for 60 days
+const PLACE = '44.6215,-123.9384';               // Toledo, Oregon, for the forecast
 
 // Identifies our Dropbox app, which can open only its own folder. Not a secret: sign-in uses PKCE and returns only to our address.
 const DROPBOX_APP = 'wuyswjdhnvbwpu6';
@@ -49,7 +66,8 @@ function db(): PDO {
   $db = new PDO('sqlite:' . $dir . '/tracker.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   umask($old);
   $db->exec('PRAGMA busy_timeout=8000; PRAGMA foreign_keys=ON');
-  if (!$db->query("SELECT 1 FROM sqlite_master WHERE name='settings'")->fetch()) $db->exec("
+  // Look for the newest table, so a site that is already running gets it too.
+  if (!$db->query("SELECT 1 FROM sqlite_master WHERE name='answers'")->fetch()) $db->exec("
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, hash TEXT, admin INT NOT NULL DEFAULT 0, money INT NOT NULL DEFAULT 0, active INT NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS members(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, job_id TEXT NOT NULL, PRIMARY KEY(user_id,job_id));
@@ -61,6 +79,7 @@ function db(): PDO {
     CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, job_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, job_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, session TEXT NOT NULL, pos INT NOT NULL, size INT NOT NULL, at INT NOT NULL);
     CREATE TABLE IF NOT EXISTS shares(token TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL, by_user TEXT, at INT NOT NULL, expires INT NOT NULL, opened INT);
+    CREATE TABLE IF NOT EXISTS answers(coll TEXT NOT NULL, id TEXT NOT NULL, job_id TEXT NOT NULL, token TEXT NOT NULL, data TEXT NOT NULL, at INT NOT NULL, PRIMARY KEY(token,coll,id));
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);");
   return $db;
 }
@@ -105,6 +124,8 @@ function clean(string $coll, array $d): array {
     if ($t === 's') { if (!is_string($v ?? '') || mb_strlen($v ?? '') > 5000) stop(400, "Check $k."); $o[$k] = $v ?? ''; }
     elseif ($t === 'n') { if ($v !== null && !is_int($v) && !is_float($v)) stop(400, "Check $k."); $o[$k] = $v; }
     elseif ($t === 'b') $o[$k] = (bool)$v;
+    elseif ($t === 'h') { if (!is_string($v ?? '') || !preg_match('/^(([01]\d|2[0-3]):[0-5]\d)?$/', $v ?? '')) stop(400, 'Check the time.'); $o[$k] = $v ?? ''; }
+    elseif ($t === 'f') { if (!is_array($v) || count($v) > 40) stop(400, 'That is too many photos for one entry.'); $o[$k] = array_values(array_filter($v, fn($x) => is_string($x) && strlen($x) <= 100)); }
     elseif ($t === 'l') {
       if (!is_array($v) || count($v) > 60) stop(400, 'Check the quote lines.');
       $o[$k] = [];
@@ -139,6 +160,7 @@ function write(array $u, array $in): void {
     else {
       if (!money($u) && !in_array($coll, CREW, true)) stop(403, 'You do not have access to that.');
       foreach ([$old['jobId'] ?? null, $new['jobId'] ?? null] as $j) if ($j !== null && !can_job($u, $j)) stop(403, 'You are not on that project.');
+      if ($coll === 'logs' && !money($u) && $row && $row['by_user'] !== $u['id']) stop(403, 'Only the person who wrote that log, or an owner, can change it.');
     }
   }
   if ($op !== 'delete') {
@@ -150,7 +172,17 @@ function write(array $u, array $in): void {
       foreach (['meter', 'nextMeter', 'cost'] as $k) if (($new[$k] ?? null) !== null && ($new[$k] < 0 || $new[$k] > 9999999)) stop(400, 'Check the numbers.');
     }
     elseif (!one("SELECT 1 FROM docs WHERE coll='jobs' AND id=?", [$new['jobId'] ?? ''])) stop(400, 'Pick a job.');
-    foreach (['qbId', 'qbInvoice', 'qbSent'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps
+    foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
+    if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_diff_key(json_decode($a['data'], true), ['seen' => 1]);   // deleting, then Undo, keeps the approval
+    if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
+    if ($coll === 'logs') { if (trim(($new['work'] ?? '') . ($new['problems'] ?? '')) === '' && empty($new['files'])) stop(400, 'Say what got done, or add a photo.'); $new['by'] = $old['by'] ?? $u['name']; }
+    if ($coll === 'pours') { if (trim($new['what'] ?? '') === '') stop(400, 'Enter what is being poured.'); if (($new['ordered'] ?? null) !== null && !($new['ordered'] > 0 && $new['ordered'] <= 5000)) stop(400, 'Check the yards.'); }
+    if ($coll === 'tickets') {
+      if (!(($new['yards'] ?? 0) > 0 && $new['yards'] <= 100)) stop(400, 'Check the yards.');
+      if (($new['pourId'] ?? '') !== '' && $new['pourId'] !== ($old['pourId'] ?? '') && !one("SELECT 1 FROM docs WHERE coll='pours' AND id=? AND job_id=?", [$new['pourId'], $new['jobId']])) stop(400, 'That pour is not on this job.');
+    }
+    if ($coll === 'payments' && !(($new['amount'] ?? 0) != 0 && abs($new['amount']) < 1e8)) stop(400, 'Enter the amount.');
+    if ($coll === 'events' && trim($new['title'] ?? '') === '') stop(400, 'Enter what it is.');
     if ($coll === 'checks') {
       if (trim($new['text'] ?? '') === '') stop(400, 'Enter the checklist item.');
       $new['doneBy'] = empty($new['done']) ? '' : (empty($old['done']) ? $u['name'] : $old['doneBy']);
@@ -166,7 +198,11 @@ function write(array $u, array $in): void {
       }
     }
     q('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET job_id=excluded.job_id,data=excluded.data,by_user=excluded.by_user,at=excluded.at',
-      [$coll, $id, $coll === 'jobs' ? $id : ($new['jobId'] ?? null), json_encode($new, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time()]);
+      [$coll, $id, $coll === 'jobs' ? $id : ($new['jobId'] ?? null), json_encode($new, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $coll === 'logs' && $row ? $row['by_user'] : $u['id'], time()]);
+    if ($coll === 'jobs' && !$old && !empty($in['data']['starter']) && ($t = one("SELECT data FROM docs WHERE coll='types' AND id=?", [$new['typeId'] ?? '']))) {   // a new job starts with its kind's checklist
+      $t = json_decode($t['data'], true);
+      foreach (array_slice(array_values(array_filter(array_map('trim', explode("\n", $t['steps'] ?? '')))), 0, 60) as $i => $x) q('INSERT INTO docs VALUES(?,?,?,?,?,?)', ['checks', rid(), $id, json_encode(['jobId' => $id, 'list' => $t['name'], 'text' => $x, 'done' => false, 'doneBy' => '', 'doneDate' => '', 'order' => $i + 1], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time()]);
+    }
   } else {
     q('DELETE FROM docs WHERE coll=? AND id=?', [$coll, $id]);
     if ($coll === 'jobs') q('DELETE FROM shares WHERE job_id=?', [$id]);
@@ -204,7 +240,7 @@ function dbx_token(bool $fresh = false): string {
   if (!$fresh && (int)setting('dbx_exp') > time() + 120) return (string)setting('dbx_access');
   [$s, $b] = http(dbx_url('token'), ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $r, 'client_id' => setting('dbx_key')]));
   $j = json_decode($b, true);
-  if ($s !== 200) stop(502, 'Dropbox needs to be connected again. An owner can do that on the More page.');
+  if ($s !== 200) stop(502, 'Dropbox needs to be connected again. An owner can do that in Settings.');
   put('dbx_access', $j['access_token']); put('dbx_exp', (string)(time() + (int)$j['expires_in']));
   return $j['access_token'];
 }
@@ -275,15 +311,100 @@ function need_file(array $u, string $id): array {
   return $f;
 }
 // ---------- links for customers: they open only what was picked, need no sign-in, and stop working after 60 days
+function sent_part(string $kind, array $d): array { $o = []; foreach (SENT[$kind] as $k) $o[$k] = $d[$k] ?? null; return $o; }
+function sent_total(string $kind, array $d): float { return $kind === 'extras' ? (float)($d['amount'] ?? 0) : array_sum(array_map(fn($l) => round($l['qty'] * $l['price'], 2), $d['lines'] ?? [])); }
+// What the customer sees for one quote or extra, and whether it can still be answered. Ids stay here.
+function sent_item(array $r, string $kind, array $s): array {
+  $o = sent_part($kind, $s); $id = $s['id'] ?? '';
+  if ($id === '') return $o + ['state' => 'none'];
+  if ($a = one('SELECT data FROM answers WHERE token=? AND coll=? AND id=?', [$r['token'], $kind, $id])) { $a = json_decode($a['data'], true); return $o + ['state' => $a['yes'] ? 'yes' : 'no', 'name' => $a['name'], 'when' => $a['at']]; }
+  $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $id])['data'] ?? 'null', true);
+  if (!$d || json_encode(sent_part($kind, $d)) !== json_encode($o)) return $o + ['state' => 'changed'];
+  $st = strtolower($d['status'] ?? '');
+  return $o + ['state' => in_array($st, ['accepted', 'approved', 'billed'], true) ? 'yes' : ($st === 'declined' ? 'no' : ($r['at'] + ANSWER_DAYS * 86400 < time() ? 'late' : 'open'))];
+}
+// The customer says yes or no. Only the exact quote or extra they were sent can be answered, and only once.
+function share_answer(array $in): array {
+  if (me()) stop(403, 'You are signed in to the job tracker. Only the customer can answer from this page.');
+  $r = need_share($in['t'] ?? null); $kind = str($in, 'kind'); $yes = $in['yes'] ?? null; $name = preg_replace('/\s+/u', ' ', str($in, 'name', 100));
+  $s = isset(SENT[$kind]) && is_int($in['i'] ?? null) ? ($r['d'][$kind][$in['i']] ?? null) : null;
+  if (!$s || !is_bool($yes)) stop(400, 'That could not be saved.');
+  if (mb_strlen($name) < 2) stop(400, 'Please type your name.');
+  db()->exec('BEGIN IMMEDIATE');
+  try {
+    $v = sent_item($r, $kind, $s);
+    if ($v['state'] !== 'open') stop(409, ['changed' => 'This was changed after it was sent to you. Please ask for the new one.', 'late' => 'The time to approve this online has passed. Please call us.'][$v['state']] ?? 'This was already answered.');
+    $a = ['yes' => $yes, 'name' => $name, 'at' => time(), 'total' => sent_total($kind, $s)];
+    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($a + ['seen' => sent_part($kind, $s)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
+    $save = fn($c, $id, $d) => q('UPDATE docs SET data=?,at=? WHERE coll=? AND id=?', [json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time(), $c, $id]);
+    $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $s['id']])['data'], true); $d['answer'] = $a;
+    if ($kind === 'extras') { $d['status'] = $yes ? 'approved' : 'declined'; $d['how'] = "$name, online"; $d['okDate'] = $yes ? date('Y-m-d') : ''; }
+    else {
+      $d['status'] = $yes ? 'Accepted' : 'Declined';
+      $j = json_decode(one("SELECT data FROM docs WHERE coll='jobs' AND id=?", [$r['job_id']])['data'], true);
+      if ($yes && ($j['status'] ?? '') === 'Bid') { $j['price'] = $a['total']; $j['status'] = 'Scheduled'; $save('jobs', $r['job_id'], $j); }   // a yes on a bid sets the job price
+    }
+    $save($kind, $s['id'], $d); bump(); db()->exec('COMMIT');
+  } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+  return sent_item($r, $kind, $s);
+}
+// ---------- forecast: the National Weather Service, free and with no key. Kept 3 hours. A failure never gets in the way.
+function weather(): array {
+  $w = json_decode((string)setting('wx'), true) ?: ['at' => 0, 'days' => []];
+  if ($w['at'] < time() - 10800 && (int)setting('wx_try') < time() - 900) {
+    put('wx_try', (string)time());
+    try {
+      $get = function (string $u) { [$s, $b] = http($u, ['User-Agent: Jensen job tracker (tracker.jensencustomconstruction.com)', 'Accept: application/geo+json'], null, 'The weather service', 8); if ($s !== 200) stop(502, "weather error $s"); return json_decode($b, true)['properties'] ?? []; };
+      $base = getenv('JT_WX') ?: 'https://api.weather.gov'; $u = $get("$base/points/" . PLACE)['forecast'] ?? '';
+      if (!str_starts_with($u, "$base/")) stop(502, 'weather: no forecast address');
+      $days = [];
+      foreach ($get($u)['periods'] ?? [] as $x) {
+        $k = substr((string)$x['startTime'], 0, 10); $d = $days[$k] ?? ['hi' => null, 'lo' => null, 'rain' => 0, 'text' => ''];
+        $d[$x['isDaytime'] ? 'hi' : 'lo'] = $x['temperature']; $d['rain'] = max($d['rain'], (int)($x['probabilityOfPrecipitation']['value'] ?? 0)); if ($x['isDaytime'] || $d['text'] === '') $d['text'] = mb_substr((string)$x['shortForecast'], 0, 80);
+        $days[$k] = $d;
+      }
+      if ($days) { $w = ['at' => time(), 'days' => $days]; put('wx', json_encode($w, JSON_THROW_ON_ERROR)); }
+    } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); }
+  }
+  return ['at' => $w['at'], 'days' => (object)($w['at'] > time() - 86400 ? $w['days'] : [])];
+}
+// ---------- a private calendar link for Google, Apple or Outlook. One way: it can only be read, and holds no prices.
+function feed_off(string $uid): void { foreach (q("SELECT k FROM settings WHERE k LIKE 'ics:%' AND v=?", [$uid])->fetchAll() as $r) put($r['k'], null); }
+function feed(string $t): string {
+  $u = preg_match('/^[0-9a-f]{40}$/', $t) ? one('SELECT * FROM users WHERE active=1 AND id=?', [setting('ics:' . hash('sha256', $t)) ?? '']) : null;
+  if (!$u) stop(404, 'This calendar link was turned off.');
+  $docs = array_fill_keys(['jobs', 'pours', 'permits', 'events'], []); $mine = $u['admin'] ? null : my_jobs($u);
+  foreach (q("SELECT coll,id,job_id,data FROM docs WHERE coll IN ('jobs','pours','permits','events')") as $r) if ($mine === null || in_array($r['job_id'], $mine, true)) $docs[$r['coll']][$r['id']] = json_decode($r['data'], true);
+  $e = fn($s) => str_replace(['\\', ';', ',', "\r\n", "\n", "\r"], ['\\\\', '\;', '\,', '\n', '\n', '\n'], (string)$s);
+  $out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jensen Custom Construction//Job tracker//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Jensen jobs', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H']; $stamp = gmdate('Ymd\THis\Z');
+  $add = function (string $id, string $day, ?string $time, string $title, string $job, string $note = '', ?string $end = null) use (&$out, $docs, $e, $stamp) {
+    $j = $docs['jobs'][$job] ?? null; if (!$j || ($j['status'] ?? '') === 'Lost' || !preg_match('/^\d{4}-\d\d-\d\d$/', $day)) return;
+    array_push($out, 'BEGIN:VEVENT', "UID:$id@jensen-job-tracker", "DTSTAMP:$stamp");
+    if ($time) { $d = new DateTime("$day $time"); $d->setTimezone(new DateTimeZone('UTC')); $out[] = 'DTSTART:' . $d->format('Ymd\THis\Z'); $out[] = 'DURATION:PT1H'; }
+    else { $x = $end !== null && preg_match('/^\d{4}-\d\d-\d\d$/', $end) && $end >= $day ? $end : $day; $out[] = 'DTSTART;VALUE=DATE:' . str_replace('-', '', $day); $out[] = 'DTEND;VALUE=DATE:' . (new DateTime("$x +1 day"))->format('Ymd'); }
+    $out[] = 'SUMMARY:' . $e($title); if (($j['address'] ?? '') !== '') $out[] = 'LOCATION:' . $e($j['address']); if ($note !== '') $out[] = 'DESCRIPTION:' . $e($note); $out[] = 'END:VEVENT';
+  };
+  $n = fn($job) => $docs['jobs'][$job]['name'] ?? '';
+  foreach ($docs['jobs'] as $i => $j) if (in_array($j['status'] ?? '', ['Scheduled', 'In progress'], true)) $add("job-$i", $j['start'] ?? '', null, 'Job: ' . $j['name'], (string)$i, $j['details'] ?? '', $j['end'] ?? null);
+  foreach ($docs['pours'] as $i => $p) {
+    $add("pour-$i", $p['date'], $p['time'] ?? '', 'Pour: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', empty($p['pump']) ? '' : 'Pump: ' . $p['pump'], $p['note'] ?? ''])));
+    if (!empty($p['pumpTime'])) $add("pump-$i", $p['date'], $p['pumpTime'], 'Pump: ' . (($p['pump'] ?? '') ?: $p['what']) . ', ' . $n($p['jobId']), $p['jobId']);
+  }
+  foreach ($docs['permits'] as $i => $p) if (!empty($p['inspect']) && ($p['status'] ?? '') !== 'Passed final') $add("permit-$i", $p['inspect'], null, 'Inspection: ' . $p['kind'] . ', ' . $n($p['jobId']), $p['jobId'], $p['agency'] ?? '');
+  foreach ($docs['events'] as $i => $p) $add("event-$i", $p['date'], $p['time'] ?? '', $p['title'] . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? '');
+  $out[] = 'END:VCALENDAR'; $txt = '';
+  foreach ($out as $l) { $first = true; while (strlen($l) > ($first ? 74 : 73)) { $c = mb_strcut($l, 0, $first ? 74 : 73, 'UTF-8'); $txt .= ($first ? '' : ' ') . "$c\r\n"; $l = substr($l, strlen($c)); $first = false; } $txt .= ($first ? '' : ' ') . "$l\r\n"; }
+  return $txt;
+}
 function share_make(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
-  $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes');
-  if (!$fs && !$qs || count($fs) > 60 || count($qs) > 10) stop(400, 'Pick 1 to 60 things to send.');
-  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => []];
+  $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes'); $xs = $ids('extras');
+  if (!$fs && !$qs && !$xs || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
+  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []];
   foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
-  foreach ($qs as $id) {                           // a copy, so later edits do not change what the customer was sent
-    $r = one("SELECT data FROM docs WHERE coll='quotes' AND id=? AND job_id=?", [$id, $job]) ?? stop(404, 'That quote was not found.');
-    $d['quotes'][] = array_intersect_key(json_decode($r['data'], true), array_flip(['number', 'date', 'title', 'customer', 'lines', 'note', 'terms']));
+  foreach (['quotes' => $qs, 'extras' => $xs] as $k => $l) foreach ($l as $id) {   // a copy, so later edits do not change what the customer was sent
+    $r = one('SELECT data FROM docs WHERE coll=? AND id=? AND job_id=?', [$k, $id, $job]) ?? stop(404, $k === 'quotes' ? 'That quote was not found.' : 'That extra was not found.');
+    $d[$k][] = ['id' => $id] + sent_part($k, json_decode($r['data'], true));
   }
   $t = bin2hex(random_bytes(20)); q('DELETE FROM shares WHERE expires<?', [time()]);
   q('INSERT INTO shares VALUES(?,?,?,?,?,?,NULL)', [hash('sha256', $t), $job, json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time(), time() + 60 * 86400]);
@@ -312,13 +433,13 @@ function send_file(string $url, string $name): never {
 function claude(string $key, array $ask, int $wait): array {
   [$st, $b] = http(getenv('JT_CLAUDE') ?: 'https://api.anthropic.com/v1/messages', ['content-type: application/json', 'anthropic-version: 2023-06-01', "x-api-key: $key"], json_encode(['model' => setting('ai_model') ?: 'claude-opus-5-6'] + $ask), 'Claude', $wait);
   $r = json_decode($b, true);
-  if ($st === 401 || $st === 403) stop(502, 'Claude did not accept the key. An owner can replace it on the More page.');
+  if ($st === 401 || $st === 403) stop(502, 'Claude did not accept the key. An owner can replace it in Settings.');
   if ($st !== 200) { error_log("job tracker: claude $st " . ($r['error']['message'] ?? '')); stop(502, str_contains($r['error']['message'] ?? '', 'credit') ? 'The Claude account is out of credit.' : 'Claude could not do that right now. Try again in a minute.'); }
   return $r;
 }
 function measure(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
-  $key = setting('ai_key') ?? stop(409, 'Claude is not connected yet. An owner can add the key on the More page.');
+  $key = setting('ai_key') ?? stop(409, 'Claude is not connected yet. An owner can add the key in Settings.');
   $ids = is_array($in['files'] ?? null) ? array_values(array_filter($in['files'], 'is_string')) : [];
   if (!$ids || count($ids) > 6) stop(400, 'Pick 1 to 6 photos.');
   $ask = str($in, 'ask', 2000); $known = str($in, 'known', 500);
@@ -346,12 +467,12 @@ function measure(array $u, array $in): array {
 // ---------- QuickBooks
 function qb_token(array $f): array {
   [$s, $b] = http(getenv('JT_QB') ? getenv('JT_QB') . '/token' : 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer', ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded', 'Authorization: Basic ' . base64_encode(setting('qb_id') . ':' . setting('qb_secret'))], http_build_query($f), 'QuickBooks');
-  $j = json_decode($b, true); if ($s !== 200 || empty($j['refresh_token'])) stop(502, 'QuickBooks needs to be connected again. An owner can do that on the More page.');
+  $j = json_decode($b, true); if ($s !== 200 || empty($j['refresh_token'])) stop(502, 'QuickBooks needs to be connected again. An owner can do that in Settings.');
   foreach (['qb_access' => $j['access_token'], 'qb_refresh' => $j['refresh_token'], 'qb_exp' => (string)(time() + (int)$j['expires_in'])] as $k => $v) put($k, $v);
   return $j;
 }
 function qb(string $path, ?array $body = null, bool $empty = false): array {
-  $r = setting('qb_refresh') ?? stop(409, 'QuickBooks is not connected yet. An owner can connect it on the More page.');
+  $r = setting('qb_refresh') ?? stop(409, 'QuickBooks is not connected yet. An owner can connect it in Settings.');
   if ((int)setting('qb_exp') < time() + 120) qb_token(['grant_type' => 'refresh_token', 'refresh_token' => $r]);
   $url = (getenv('JT_QB') ?: 'https://quickbooks.api.intuit.com') . '/v3/company/' . setting('qb_realm') . "/$path" . (str_contains($path, '?') ? '&' : '?') . 'minorversion=75';
   [$s, $b] = http($url, ['Accept: application/json', 'Content-Type: application/' . ($empty ? 'octet-stream' : 'json'), 'Authorization: Bearer ' . setting('qb_access')], $body !== null ? json_encode($body) : ($empty ? '' : null), 'QuickBooks');
@@ -362,7 +483,7 @@ function qb(string $path, ?array $body = null, bool $empty = false): array {
 function qb_quote(array $in): array {
   $id = str($in, 'id'); $what = str($in, 'what'); if (!in_array($what, ['Estimate', 'Invoice'], true)) stop(400, 'Bad request.');
   $d = json_decode(one("SELECT data FROM docs WHERE coll='quotes' AND id=?", [$id])['data'] ?? 'null', true) ?? stop(404, 'That quote was not found.');
-  $item = setting('qb_item') ?? stop(409, 'Pick the QuickBooks item for quotes on the More page first.');
+  $item = setting('qb_item') ?? stop(409, 'Pick the QuickBooks item for quotes in Settings first.');
   if (empty($d['lines']) || trim($d['customer'] ?? '') === '') stop(400, 'The quote needs a customer and at least one line.');
   $k = $what === 'Estimate' ? 'qbId' : 'qbInvoice'; $send = !empty($in['send']);
   if ($send && !filter_var($d['email'] ?? '', FILTER_VALIDATE_EMAIL)) stop(400, 'Add the customer\'s email to the quote first.');
@@ -384,7 +505,7 @@ function qb_quote(array $in): array {
   return ['ok' => true];
 }
 // One copy a day, kept 14 days here and also sent to Dropbox without sign-ins or keys.
-// The Test buttons on the More page. Each one really uses the service, and the last result is kept to show there.
+// The Test buttons in Settings. Each one really uses the service, and the last result is kept to show there.
 function test_link(string $k): array {
   if (!in_array($k, ['dropbox', 'claude', 'quickbooks'], true)) stop(400, 'Pick a connection to test.');
   if (!setting(['dropbox' => 'dbx_refresh', 'claude' => 'ai_key', 'quickbooks' => 'qb_refresh'][$k])) stop(409, 'That is not connected yet.');
@@ -404,7 +525,7 @@ function backup(): void {
   put('backup', date('Y-m-d'));
   $dir = priv() . '/backups'; @mkdir($dir, 0700, true); $f = $dir . '/' . date('Y-m-d') . '.sqlite'; @unlink($f);
   db()->exec('VACUUM INTO ' . db()->quote($f)); chmod($f, 0600);
-  $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'qb_%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
+  $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
   foreach (array_slice(array_reverse(glob("$dir/*.sqlite")), 14) as $x) unlink($x);
   if (setting('dbx_refresh')) dbx('files/upload', ['path' => root() . '/_Job Tracker Backups/' . basename($f), 'mode' => 'overwrite', 'mute' => true], (string)file_get_contents($f), true);
 }
@@ -414,7 +535,7 @@ function run(string $a, array $in): mixed {
   switch ($a) {
     case 'state':
       $u = me();
-      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users')] + ($u ? ['dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] : []);
+      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users')] + ($u ? ['feed' => (bool)one("SELECT 1 FROM settings WHERE k LIKE 'ics:%' AND v=?", [$u['id']]), 'dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] : []);
     case 'setup':                                  // first owner only, with the one-time code from the private folder
       $ip = 'setup'; limit([$ip => 10]);
       $code = trim((string)@file_get_contents(priv() . '/setup-code.txt'));
@@ -443,7 +564,9 @@ function run(string $a, array $in): mixed {
       sign_in($t['user_id']); return ['ok' => true];
 
     case 'pull':
-      $u = need_user(); $rev = setting('rev') ?? '0';
+      $u = need_user();
+      if (!setting('seed_types')) { $n = 0; foreach (START_TYPES as $k => [$name, $steps]) q('INSERT OR IGNORE INTO docs VALUES(?,?,NULL,?,?,?)', ['types', $k, json_encode(['name' => $name, 'steps' => implode("\n", $steps), 'order' => ++$n]), $u['id'], time()]); put('seed_types', '1'); bump(); }
+      $rev = setting('rev') ?? '0';
       try { backup(); } catch (Throwable $e) { error_log('job tracker: backup: ' . $e->getMessage()); }
       return ($in['since'] ?? null) === $rev ? ['rev' => $rev] : ['rev' => $rev, 'user' => pub($u), 'docs' => pull($u)];
     case 'write':
@@ -517,14 +640,20 @@ function run(string $a, array $in): mixed {
       $u = need_user(); $job = str($in, 'job'); need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
       return array_map(function ($r) {
         $d = json_decode($r['data'], true); $n = count($d['files']);
-        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened']];
+        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...array_map(fn($x) => 'Extra: ' . mb_substr($x['desc'], 0, 60), $d['extras'] ?? []), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened'],
+          'answers' => array_map(function ($a) { $x = json_decode($a['data'], true); return ['what' => $a['coll'] === 'quotes' ? 'Quote ' . $x['seen']['number'] : 'Extra', 'yes' => $x['yes'], 'name' => $x['name'], 'at' => $x['at'], 'total' => $x['total']]; }, q('SELECT coll,data FROM answers WHERE token=? ORDER BY at', [$r['token']])->fetchAll())];
       }, q('SELECT * FROM shares WHERE job_id=? AND expires>? ORDER BY at DESC', [$job, time()])->fetchAll());
     case 'share_off':
       $u = need_user(); $r = one('SELECT job_id FROM shares WHERE token=?', [str($in, 'id')]); if (!$r || !money($u) || !can_job($u, $r['job_id'])) stop(404, 'That link was not found.');
       q('DELETE FROM shares WHERE token=?', [str($in, 'id')]); return ['ok' => true];
     case 'shared':                                 // the customer's page; no sign-in
       $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
-      return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])] + $r['d'] + ['expires' => $r['expires']];
+      return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
+        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires']];
+    case 'share_answer': return share_answer($in);
+    case 'weather': need_user(); return weather();
+    case 'feed_make': $u = need_user(); feed_off($u['id']); $t = bin2hex(random_bytes(20)); put('ics:' . hash('sha256', $t), $u['id']); return ['token' => $t];
+    case 'feed_off': $u = need_user(); feed_off($u['id']); return ['ok' => true];
 
     case 'measure': return measure(need_user(), $in);
     case 'qb_quote': need_admin(); return qb_quote($in);
@@ -553,13 +682,14 @@ header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
 try {
   $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
   if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if ($a === 'calendar') { $t = feed(is_string($_GET['k'] ?? null) ? $_GET['k'] : ''); header('Content-Type: text/calendar; charset=utf-8'); header('Content-Disposition: inline; filename="jensen-jobs.ics"'); echo $t; exit; }
     $open = in_array($a, ['sfile', 'sthumb', 'sdownload'], true);
     if ($open) {                                   // a file on a customer link
       $r = need_share($_GET['t'] ?? null); $f = $r['d']['files'][(int)($_GET['i'] ?? -1)] ?? stop(404, 'That file was not found.');
       $f['path'] = one('SELECT path FROM folders WHERE job_id=?', [$r['job_id']])['path'] ?? stop(404, 'That file was not found.'); $a = substr($a, 1);
     } else { $u = need_user(); $f = need_file($u, is_string($_GET['id'] ?? null) ? $_GET['id'] : ''); }
     if ($a === 'thumb') {
-      $t = dbx('files/get_thumbnail_v2', ['resource' => ['.tag' => 'path', 'path' => $f['id']], 'format' => 'jpeg', 'size' => $open ? 'w640h480' : 'w256h256', 'mode' => 'fitone_bestfit'], '', true);
+      $t = dbx('files/get_thumbnail_v2', ['resource' => ['.tag' => 'path', 'path' => $f['id']], 'format' => 'jpeg', 'size' => $open || isset($_GET['big']) ? 'w640h480' : 'w256h256', 'mode' => 'fitone_bestfit'], '', true);
       if (is_string($t)) stop(404, 'No preview.');
       header('Content-Type: image/jpeg'); header('Cache-Control: private, max-age=86400'); echo $t['bytes']; exit;
     }

@@ -17,6 +17,10 @@ ul{list-style:none;margin:8px 0 0;padding:0}li{border-top:1px solid var(--line);
 button{font:inherit;font-weight:600;min-height:44px;padding:6px 16px;border:2px solid;border-radius:8px;background:none;color:inherit;cursor:pointer}
 .dark{display:none}@media screen and (prefers-color-scheme:dark){.dark{display:block}.light{display:none}}
 @media print{:root{color-scheme:light}body{background:#fff}.no{display:none!important}main{padding:0}section{padding:0;break-after:page}section:last-child{break-after:auto}}
+.ans{border:2px solid #f26a1b;border-radius:10px;padding:16px;margin-top:18px;display:grid;gap:12px}.ans label{font-weight:600}.ans input{display:block;width:100%;font:inherit;min-height:48px;margin-top:4px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+.yes{background:#ff9f45;border-color:#ff9f45;color:#141414;font-size:18px;min-height:52px;flex:1}.lnk{border:0;text-decoration:underline;font-weight:400}.err{color:light-dark(#b00020,#ff9a9a)}
+.done{border:2px solid light-dark(#176a31,#7fd89a);background:light-dark(#e2f4e7,#17301e);border-radius:10px;padding:14px 16px;margin-top:18px}.off{border:2px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:18px}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .45s ease-out}@keyframes pop{0%{transform:scale(.96)}45%{transform:scale(1.03)}}}
 </style>
 </head>
 <body>
@@ -27,13 +31,25 @@ const usd=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFracti
 const line=l=>Math.round(l.qty*l.price*100)/100,url=(a,i)=>`api.php?a=${a}&t=${t}&i=${i}`;
 const logo='<img class="logo light" src="logo-full.webp" alt="Jensen Custom Construction LLC" width="760" height="485"><img class="logo dark no" src="logo-full-dark.webp" alt="" width="760" height="485">';
 const call='<p class="small">Questions? Call or text <a href="tel:5416194258">541-619-4258</a> or email <a href="mailto:jensencustomconstructionllc@gmail.com">jensencustomconstructionllc@gmail.com</a>.</p>';
+const when=n=>new Date(n*1000).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+// Approve or turn down, or what was already said.
+const ans=(k,i,x,total)=>x.state==='yes'?`<div class="done"><b>Approved</b>${x.name?` by ${esc(x.name)}, ${when(x.when)}`:''}. Thank you.</div>`:x.state==='no'?`<div class="off"><b>Turned down</b>${x.name?` by ${esc(x.name)}, ${when(x.when)}`:''}. Call us if you change your mind.</div>`
+ :x.state==='changed'?'<div class="off no">This was changed after it was sent to you. Please ask us for the new one.</div>':x.state==='late'?'<div class="off no">The time to approve this online has passed. Please call us.</div>'
+ :x.state==='open'?`<form class="ans no" data-k="${k}" data-i="${i}"><p><b>Ready to go ahead?</b> Type your name to approve ${k==='quotes'?'this quote and its terms':'this extra work'}.</p><label>Your name<input name="n" autocomplete="name" maxlength="100"></label><p class="err" role="alert"></p><div class="row"><button class="yes">Approve ${usd(total)}</button><button type="button" class="lnk">No thanks</button></div></form>`:'';
+async function say(f,yes,b){const e=f.querySelector('.err'),n=f.n.value.trim();e.textContent='';if(n.length<2){e.textContent='Please type your name first.';f.n.focus();return}
+ f.querySelectorAll('button').forEach(x=>x.disabled=true);
+ try{const r=await fetch('api.php?a=share_answer',{method:'POST',headers:{'X-Job-Tracker':'1','Content-Type':'application/json'},body:JSON.stringify({t,kind:f.dataset.k,i:+f.dataset.i,name:n,yes})}),j=await r.json();if(!r.ok)throw new Error(j.error);const o=document.createElement('div');o.innerHTML=ans(f.dataset.k,f.dataset.i,j,0);o.firstChild.classList.add('pop');o.firstChild.setAttribute('role','status');f.replaceWith(o.firstChild)}
+ catch(x){e.textContent=x.message&&!/fetch|JSON/i.test(x.message)?x.message:'That did not go through. Check your connection and try again.';f.querySelectorAll('button').forEach(x=>x.disabled=false)}}
+document.addEventListener('submit',e=>{e.preventDefault();say(e.target,true)});
+document.addEventListener('click',e=>{const b=e.target.closest('.lnk');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Turn it down?';return}say(b.form,false)});
 (async()=>{try{
   const r=await fetch('api.php?a=shared',{method:'POST',headers:{'X-Job-Tracker':'1','Content-Type':'application/json'},body:JSON.stringify({t})}),j=await r.json();if(!r.ok)throw new Error(j.error);
   const f=j.files.map((x,i)=>({...x,i})),pics=f.filter(x=>x.type==='photos'||/\.(jpe?g|png|heic|webp)$/i.test(x.name));
   $('#m').innerHTML=`<div class="no">${logo}</div><div class="row no"><h1>${esc(j.name)}</h1>${j.quotes.length?'<button type="button" id="p">Print or save as PDF</button>':''}</div>`
-  +j.quotes.map(q=>`<section><div class="row"><h2>Quote ${esc(q.number)}</h2><span>${d(q.date)}</span></div><p style="margin-top:10px"><b>${esc(q.customer)}</b>${j.address?'<br>'+esc(j.address):''}</p><p style="margin-top:10px">${esc(q.title)}</p>
+  +j.quotes.map((q,qi)=>`<section><div class="row"><h2>Quote ${esc(q.number)}</h2><span>${d(q.date)}</span></div><p style="margin-top:10px"><b>${esc(q.customer)}</b>${j.address?'<br>'+esc(j.address):''}</p><p style="margin-top:10px">${esc(q.title)}</p>
    <table><thead><tr><th scope="col">Work</th><th scope="col">Quantity</th><th scope="col">Amount</th></tr></thead><tbody>${q.lines.map(l=>`<tr><td>${esc(l.desc)}</td><td>${l.qty.toLocaleString('en-US')} ${esc(l.unit)}</td><td>${usd(line(l))}</td></tr>`).join('')}</tbody></table>
-   <p class="total">Total ${usd(q.lines.reduce((s,l)=>s+line(l),0))}</p>${q.note?`<p class="pre">${esc(q.note)}</p>`:''}${q.terms?`<p class="pre soft">${esc(q.terms)}</p>`:''}<p class="soft small" style="margin-top:14px">Jensen Custom Construction LLC, Toledo, Oregon, 541-619-4258, CCB #201521</p></section>`).join('')
+   <p class="total">Total ${usd(q.lines.reduce((s,l)=>s+line(l),0))}</p>${q.note?`<p class="pre">${esc(q.note)}</p>`:''}${q.terms?`<p class="pre soft">${esc(q.terms)}</p>`:''}<p class="soft small" style="margin-top:14px">Jensen Custom Construction LLC, Toledo, Oregon, 541-619-4258, CCB #201521</p>${ans('quotes',qi,q,q.lines.reduce((s,l)=>s+line(l),0))}</section>`).join('')
+  +(j.extras||[]).map((x,i)=>`<section><h2>Extra work</h2><p class="pre">${esc(x.desc)}</p><p class="total">${usd(x.amount||0)}</p><p class="soft small">Added to the job total.</p>${ans('extras',i,x,x.amount||0)}</section>`).join('')
   +(f.length?`<section class="no"><h2>Photos and files</h2>${pics.length?`<div class="pics">${pics.map(x=>`<a href="${url('sfile',x.i)}" target="_blank" rel="noopener"><img loading="lazy" alt="${esc(x.name)}" src="${url('sthumb',x.i)}"></a>`).join('')}</div>`:''}<ul>${f.map(x=>`<li><a href="${url('sfile',x.i)}" target="_blank" rel="noopener">${esc(x.name)}</a><a href="${url('sdownload',x.i)}" download>Download</a></li>`).join('')}</ul></section>`:'')
   +`<div class="no">${call}</div>`;
   if($('#p'))$('#p').onclick=()=>print();
