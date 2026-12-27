@@ -56,7 +56,7 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 
 ## Working on the code
 
-1. Make a branch and open a pull request. Merge only after the tests pass, because `main` goes live by itself
+1. MULLET156 is the main developer and can push straight to `main`. No approval is needed. Run the tests first, because `main` goes live by itself
 2. Run `python3 tests/test_app.py` and `python3 tests/test_server.py`. They use made-up data
 3. No build step. `index.html` is the page, `hosted.js` is sign-in, documents and connections, `api.php` is the server, `sw.js` is for no signal
 4. Keep saved data working. Do not rename collections or fields without a plan to convert what is already saved
