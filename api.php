@@ -44,7 +44,8 @@ const START_TYPES = [                            // to begin with; the owner cha
   'building' => ['Building or remodel', ['Permit approved and on site', 'Materials ordered', 'Demo and prep done', 'Framing done', 'Plumbing and electrical roughed in', 'Rough inspections passed', 'Closed in and finished', 'Final inspection passed', 'Walked through with the customer', 'Cleaned up and final photos taken']],
 ];
 const ANSWER_DAYS = 30;                          // a customer can approve for this long; the link itself opens for 60 days
-const PLACE = '44.6215,-123.9384';               // Toledo, Oregon, for the forecast
+const ZIP = '97391';                             // the forecast's place until an owner picks another in Settings
+const PLACE = [44.6215, -123.9384];              // Toledo, Oregon, if the ZIP lookup is down
 
 // Identifies our Dropbox app, which can open only its own folder. Not a secret: sign-in uses PKCE and returns only to our address.
 const DROPBOX_APP = 'wuyswjdhnvbwpu6';
@@ -353,25 +354,59 @@ function share_answer(array $in): array {
   } catch (Throwable $e) { error_log('job tracker: email: ' . $e->getMessage()); }
   return sent_item($r, $kind, $s);
 }
-// ---------- forecast: the National Weather Service, free and with no key. Kept 3 hours. A failure never gets in the way.
-function weather(): array {
-  $w = json_decode((string)setting('wx'), true) ?: ['at' => 0, 'days' => []];
-  if ($w['at'] < time() - 10800 && (int)setting('wx_try') < time() - 900) {
-    put('wx_try', (string)time());
+// ---------- forecast: the National Weather Service, free and with no key, for each job's own address. Kept 3 hours. A failure never gets in the way.
+function wx_get(string $u, string $live): array {
+  if (!str_starts_with($u, "$live/")) stop(502, 'weather: bad address'); if ($b = getenv('JT_WX')) $u = $b . substr($u, strlen($live));
+  [$s, $b] = http($u, ['User-Agent: Jensen job tracker (tracker.jensencustomconstruction.com)', 'Accept: application/geo+json, application/json'], null, 'The weather service', 7);
+  if ($s === 404) return []; if ($s !== 200) stop(502, "weather error $s"); return json_decode($b, true) ?: [];
+}
+// Where a ZIP or an address is. The Census Bureau finds addresses; the ZIP service only ever sees a ZIP.
+function geo(string $what, int &$left): ?array {
+  $k = 'geo:' . md5(mb_strtolower($what)); $g = json_decode((string)setting($k), true);
+  if ($g && (isset($g['p']) || $g['at'] > time() - 86400)) return isset($g['p']) ? $g : null;
+  if ($left-- <= 0) return null;
+  $g = ['at' => time()];
+  try {
+    if (preg_match('/^\d{5}$/', $what)) { $x = wx_get("https://api.zippopotam.us/us/$what", 'https://api.zippopotam.us')['places'][0] ?? null; if ($x) $g += ['p' => [(float)$x['latitude'], (float)$x['longitude']], 'n' => $x['place name'] . ', ' . $x['state abbreviation']]; }
+    else { $x = wx_get('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' . rawurlencode($what), 'https://geocoding.geo.census.gov')['result']['addressMatches'][0] ?? null; if ($x) $g += ['p' => [(float)$x['coordinates']['y'], (float)$x['coordinates']['x']], 'n' => ucwords(strtolower($x['addressComponents']['city'] ?? ''))]; }
+  } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); $g['at'] = time() - 86400 + 900; }   // could not ask: try again in 15 minutes
+  put($k, json_encode($g)); return isset($g['p']) ? $g : null;
+}
+function forecast(array $p, int &$left): array {
+  $at = sprintf('%.2f,%.2f', $p[0], $p[1]); $w = json_decode((string)setting("wx:$at"), true) ?: ['at' => 0, 'try' => 0, 'days' => []];
+  if ($w['at'] < time() - 10800 && $w['try'] < time() - 900 && $left-- > 0) {
+    $w['try'] = time();
     try {
-      $get = function (string $u) { [$s, $b] = http($u, ['User-Agent: Jensen job tracker (tracker.jensencustomconstruction.com)', 'Accept: application/geo+json'], null, 'The weather service', 8); if ($s !== 200) stop(502, "weather error $s"); return json_decode($b, true)['properties'] ?? []; };
-      $base = getenv('JT_WX') ?: 'https://api.weather.gov'; $u = $get("$base/points/" . PLACE)['forecast'] ?? '';
-      if (!str_starts_with($u, "$base/")) stop(502, 'weather: no forecast address');
-      $days = [];
-      foreach ($get($u)['periods'] ?? [] as $x) {
+      $u = wx_get("https://api.weather.gov/points/$at", 'https://api.weather.gov')['properties']['forecast'] ?? ''; $days = [];
+      foreach ($u ? wx_get($u, 'https://api.weather.gov')['properties']['periods'] ?? [] : [] as $x) {
         $k = substr((string)$x['startTime'], 0, 10); $d = $days[$k] ?? ['hi' => null, 'lo' => null, 'rain' => 0, 'text' => ''];
         $d[$x['isDaytime'] ? 'hi' : 'lo'] = $x['temperature']; $d['rain'] = max($d['rain'], (int)($x['probabilityOfPrecipitation']['value'] ?? 0)); if ($x['isDaytime'] || $d['text'] === '') $d['text'] = mb_substr((string)$x['shortForecast'], 0, 80);
         $days[$k] = $d;
       }
-      if ($days) { $w = ['at' => time(), 'days' => $days]; put('wx', json_encode($w, JSON_THROW_ON_ERROR)); }
+      if ($days) $w = ['at' => time(), 'try' => time(), 'days' => $days];
     } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); }
+    put("wx:$at", json_encode($w));
   }
-  return ['at' => $w['at'], 'days' => (object)($w['at'] > time() - 86400 ? $w['days'] : [])];
+  return [$at, $w['at'] > time() - 86400 ? $w['days'] : []];
+}
+// The forecast for the default ZIP, and for each open job that has an address. A few lookups at a time; "more" asks the page to come back for the rest.
+function weather(array $u): array {
+  $left = 8; $zip = setting('zip') ?? ZIP; $home = geo($zip, $left); [$hk, $days] = forecast($home['p'] ?? PLACE, $left); $jobs = $pts = [];
+  $mine = $u['admin'] ? null : my_jobs($u);
+  foreach (q("SELECT id,data FROM docs WHERE coll='jobs'")->fetchAll() as $r) {
+    $j = json_decode($r['data'], true); $a = trim(preg_replace('/\s+/', ' ', $j['address'] ?? ''));
+    if ($a === '' || !in_array($j['status'] ?? '', ['Bid', 'Scheduled', 'In progress'], true) || $mine !== null && !in_array((string)$r['id'], $mine, true)) continue;
+    $g = geo($a, $left); if (!$g && !preg_match('/\d{5}(-\d{4})?$/', $a) && $left > 0) $g = geo("$a, " . ($home['n'] ?? 'Toledo, OR'), $left);   // only a street: try the home town
+    if (!$g && preg_match('/\b(\d{5})(-\d{4})?$/', $a, $m)) $g = geo($m[1], $left);
+    if (!$g) continue;
+    [$k, $d] = forecast($g['p'], $left); if ($d) { $pts[$k] = (object)$d; $jobs[$r['id']] = $k; }
+  }
+  q("DELETE FROM settings WHERE k LIKE 'wx:%' AND json_extract(v,'$.try')<CAST(? AS INTEGER)", [time() - 3 * 86400]);
+  return ['zip' => $zip, 'place' => $home['n'] ?? '', 'days' => (object)$days, 'jobs' => (object)$jobs, 'points' => (object)$pts, 'more' => $left <= 0];
+}
+function set_zip(string $z): array {
+  need_admin(); if (!preg_match('/^\d{5}$/', $z)) stop(400, 'Enter a 5-digit ZIP code.');
+  $n = 1; $g = geo($z, $n); if (!$g) stop(400, 'That ZIP code was not found.'); put('zip', $z); return ['zip' => $z, 'place' => $g['n']];
 }
 // ---------- a private calendar link for Google, Apple or Outlook. One way: it can only be read, and holds no prices.
 function feed_off(string $uid): void { foreach (q("SELECT k FROM settings WHERE k LIKE 'ics:%' AND v=?", [$uid])->fetchAll() as $r) put($r['k'], null); }
@@ -727,7 +762,8 @@ function run(string $a, array $in): mixed {
       return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
         + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires']];
     case 'share_answer': return share_answer($in);
-    case 'weather': need_user(); return weather();
+    case 'weather': return weather(need_user());
+    case 'zip': return set_zip(str($in, 'zip'));
     case 'feed_make': $u = need_user(); feed_off($u['id']); $t = bin2hex(random_bytes(20)); put('ics:' . hash('sha256', $t), $u['id']); return ['token' => $t];
     case 'feed_off': $u = need_user(); feed_off($u['id']); return ['ok' => true];
 

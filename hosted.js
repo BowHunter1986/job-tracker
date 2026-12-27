@@ -120,7 +120,8 @@ export async function connect(app) {
 
   // The forecast, kept for when there is no signal.
   let wx = store.get('jt-wx') || { days: {} };
-  const loadWx = async () => { if (document.hidden) return; try { wx = await call('weather'); store.set('jt-wx', wx); draw(); } catch { } };
+  let wxTries = 0;
+  const loadWx = async () => { if (document.hidden) return; try { wx = await call('weather'); store.set('jt-wx', wx); draw(); if (wx.more && ++wxTries < 12) setTimeout(loadWx, 4000); else wxTries = 0; } catch { } };
   setTimeout(loadWx, 500); setInterval(loadWx, 3600000);
 
   // ---------- documents
@@ -318,5 +319,5 @@ export async function connect(app) {
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
-  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: () => wx.days || {}, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: job => (job && wx.points?.[wx.jobs?.[job]]) || wx.days || {}, wxAt: job => !!wx.jobs?.[job], place: () => wx, saveZip: async z => { const r = await call('zip', { zip: z }); wx.zip = r.zip; wx.place = r.place; loadWx(); return r; }, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }
