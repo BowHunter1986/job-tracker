@@ -161,7 +161,7 @@ try:
     with sync_playwright() as p:                   # the real page, on a phone-sized screen
         br = p.chromium.launch(); g = br.new_context(viewport={'width': 375, 'height': 760}).new_page(); errs = []; g.on('pageerror', lambda e: errs.append(str(e)))
         g.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
-        g.goto(BASE + 'index.html'); g.fill('#a-email', 'lead@x.co'); g.fill('#a-password', PW); g.click('#auth button'); g.wait_for_selector('.job'); ok('page: sign in and see one project', g.locator('.job').count() == 1)
+        g.goto(BASE + 'index.html'); g.wait_for_selector('#a-email'); g.wait_for_timeout(600); g.screenshot(path=f'{SHOTS}/login.png'); g.fill('#a-email', 'lead@x.co'); g.fill('#a-password', PW); g.click('#auth button'); g.wait_for_selector('.job'); ok('page: sign in and see one project', g.locator('.job').count() == 1)
         g.click('.job'); g.click('[data-tab=files]'); g.wait_for_selector('text=dropped.pdf', timeout=8000)
         g.locator('main [data-act=cost]').first.click(); g.fill('#f-amount', '55.10'); g.set_input_files('#f-file', {'name': 'receipt.jpg', 'mimeType': 'image/jpeg', 'buffer': b'abc'}); g.click('#fsave'); g.wait_for_selector('#dlg', state='hidden'); g.click('[data-tab=money]'); g.wait_for_selector('main >> text=Receipt', timeout=8000)
         ok('page: a cost with a receipt photo', any(e['path_lower'].endswith('07 receipts/receipt.jpg') for e in BOX.values()))
@@ -173,6 +173,6 @@ try:
         g.click('nav [data-act=add]'); shot('add'); g.click('.grid2 [data-act=log]'); ok('page: Add opens hours', g.locator('.who').count() == 2); g.select_option('#f-jobId', 'j1')
         g.context.set_offline(True); g.locator('.who input').first.fill('6'); g.click('#fsave'); g.wait_for_selector('text=saved on this phone', timeout=8000); g.click('nav a[href="#hours"]'); g.wait_for_selector('main >> text=6 h', timeout=5000); ok('page: hours saved with no signal', True); W.append(wide()); shot('offline')
         g.context.set_offline(False); g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('page: they send once the signal is back', [h['data']['hours'] for h in boss('pull')[1]['docs']['hours'] if h['data']['hours'] == 6] == [6] and g.inner_text('#note') == '')
-        g.click('nav a[href="#jobs"]'); shot('jobs'); g.set_viewport_size({'width': 1200, 'height': 800}); shot('desktop'); g.set_viewport_size({'width': 375, 'height': 760})
+        g.click('nav a[href="#jobs"]'); shot('jobs'); g.click('#look'); ok('page: dark mode stays on', g.evaluate('document.documentElement.dataset.theme') == 'dark'); shot('darkjobs'); g.click('.job'); g.click('[data-tab=over]'); shot('darkover'); g.reload(); g.wait_for_selector('.big'); ok('page: dark after reopening', g.evaluate('getComputedStyle(document.body).backgroundColor') == 'rgb(20, 20, 20)'); g.click('nav a[href="#people"]'); g.click('[data-act=look][data-id=light]'); shot('more'); g.click('nav a[href="#jobs"]'); g.set_viewport_size({'width': 1200, 'height': 800}); shot('desktop'); g.set_viewport_size({'width': 375, 'height': 760})
         ok('page: fits a phone', set(W) == {0}, W); ok('page: no errors', errs == [], errs); print('screens in', SHOTS)
 finally: php.terminate()

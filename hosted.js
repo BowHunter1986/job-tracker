@@ -22,8 +22,8 @@ export async function connect(app) {
   const kept = store.get('jt-cache'); let st;
   try { st = await call('state'); } catch (x) { if (x.code !== 'unavailable' || !kept) throw x; st = { ...kept.st, user: kept.user }; }
   const form = (title, text, fields, button, submit) => new Promise(done => {
-    $('nav').hidden = true;
-    $('#view').innerHTML = `<form class="card" id="auth" style="max-width:460px;width:100%;margin:auto;display:grid;gap:14px"><h2>${title}</h2>${text ? `<p class="soft">${text}</p>` : ''}${fields.map(([id, label, type, auto]) => `<label>${label}<input id="a-${id}" name="${id}" type="${type}" autocomplete="${auto}" required></label>`).join('')}<p class="bad" id="aerr" role="alert"></p><button class="go">${button}</button></form>`;
+    $('nav').hidden = true; $('.logo').style.visibility = 'hidden';
+    $('#view').innerHTML = `<form class="card" id="auth" style="max-width:460px;width:100%;margin:auto;display:grid;gap:14px"><img class="fl" src="${app.dark() ? 'logo-full-dark' : 'logo-full'}.webp" alt="" style="width:min(260px,80%);height:auto;margin:6px auto 10px"><h2>${title}</h2>${text ? `<p class="soft">${text}</p>` : ''}${fields.map(([id, label, type, auto]) => `<label>${label}<input id="a-${id}" name="${id}" type="${type}" autocomplete="${auto}" required></label>`).join('')}<p class="bad" id="aerr" role="alert"></p><button class="go">${button}</button></form>`;
     $('#auth').onsubmit = async e => {
       e.preventDefault(); const b = $('#auth button'); b.disabled = true; $('#aerr').textContent = '';
       try { await submit(Object.fromEntries(new FormData($('#auth')))); done(); } catch (x) { $('#aerr').textContent = x.message; b.disabled = false; }

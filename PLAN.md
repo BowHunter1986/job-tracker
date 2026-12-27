@@ -17,6 +17,7 @@ One place to run every job, so the owner can see what a job really cost against 
 - [x] Works with no signal: entries wait on the phone and send later. Files need a signal
 - [x] Can be added to a phone's home screen like an app
 - [x] Daily backup, kept 14 days
+- [x] Light mode, dark mode, or same as the phone
 
 ## Built and tested against stand-ins, waiting to be connected
 
@@ -47,6 +48,10 @@ We looked at Raken, Fieldwire, CompanyCam, Buildertrend, JobTread, Contractor Fo
 6. Machine hour meters and service reminders
 7. Calendar for pours, pump and inspections
 8. Customer approval of a quote or an extra from a link
+
+## Look
+
+Taken from the company logo. Orange is an accent only: the slanted bar under the header, the main button, and money spent. Backgrounds are white, black and concrete grey. Headings use Barlow Condensed, like the logo's lettering. Check changes in both light and dark.
 
 ## Known limits
 

@@ -6,17 +6,18 @@
 <meta name="claude:search" content="A job tracking app for a concrete and building contractor. Log daily crew hours by job, enter costs, compare estimate with actual, track extras and customer approval, and see what is left on each job. Bright orange road-sign look, made for a phone. Also called a job costing app, time sheet or change order log.">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ff6d1a">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<meta name="theme-color" content="#ffffff">
+<script>if(!window.claude)try{const t=localStorage.getItem("jt-look");if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e6e5e1,#1b1b19);--card:light-dark(#fff,#272725);--ink:light-dark(#1b1b19,#f3f2ee);--soft:light-dark(#5a5954,#b5b3ab);--line:light-dark(#cfcdc6,#43423e);--sign:#ff6d1a;--slab:light-dark(#bdbbb3,#55534d);--bad:light-dark(#b00020,#ff8b8b)}
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f0,#141414);--card:light-dark(#fff,#1f2021);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b7b9);--line:light-dark(#d7d9da,#3b3e40);--sign:#ff9f45;--deep:#f26a1b;--slab:light-dark(#c3c7c9,#5d6163);--bad:light-dark(#b00020,#ff9a9a);--speck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cg fill='%23000' fill-opacity='.2'%3E%3Ccircle cx='7' cy='6' r='1.2'/%3E%3Ccircle cx='24' cy='15' r='1.6'/%3E%3Ccircle cx='41' cy='5' r='1'/%3E%3Ccircle cx='53' cy='18' r='1.3'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.55'%3E%3Ccircle cx='15' cy='19' r='1'/%3E%3Ccircle cx='33' cy='9' r='1.1'/%3E%3Ccircle cx='48' cy='11' r='.8'/%3E%3C/g%3E%3C/svg%3E")}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",Arial,sans-serif;overflow-x:clip}
-h1,h2,h3,p{margin:0}h2{font-size:22px;line-height:1.15;font-weight:800}h3{font-size:18px;font-weight:800}
+h1,h2,h3,p{margin:0}h1,h2,h3,.big,.figs b{font-family:'Barlow Condensed',Overpass,'Arial Narrow',Arial,sans-serif;font-weight:700}h2{font-size:26px;line-height:1.1}h3{font-size:21px;line-height:1.15}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;padding:6px 16px;border:2px solid var(--ink);border-radius:8px;background:none;font-weight:600;cursor:pointer}
-button.go{background:var(--sign);border-color:var(--sign);color:#1b1b19}
+button.go{background:var(--sign);border-color:var(--sign);color:#141414}
 button.link{border:0;padding:6px 4px;text-decoration:underline;text-underline-offset:3px}
 button:disabled{opacity:.55}
 :focus-visible{outline:3px solid light-dark(#1b1b19,#fff);outline-offset:2px}
@@ -29,38 +30,37 @@ main{max-width:1000px;margin:auto;padding:18px 16px 90px;display:grid;gap:22px}
 </head>
 <body>
 <style>
-header{background:var(--sign);color:#1b1b19}
+/* The header ends in the logo's rising bar */
+header{position:relative;background:var(--card);margin-bottom:12px}header::after{content:'';position:absolute;left:0;right:0;top:100%;height:12px;background:var(--sign);clip-path:polygon(0 0,100% 0,100% 3px,0 100%)}
+.logo{display:block;height:52px;width:auto}#look{border-color:var(--line);font-size:15px}
 header{padding-top:env(safe-area-inset-top,0px)}header>div{max-width:1000px;margin:auto;padding:14px 16px 0}
-header h1{font-size:28px;line-height:1.05;font-weight:800}
 nav{display:flex;gap:4px;margin-top:12px}
-nav button{border:0;background:#1b1b19;color:#fff;font-weight:800;margin:0 0 6px 6px}nav.few .m{display:none}
-nav a{padding:10px 16px;color:#1b1b19;font-weight:800;text-decoration:none;border-radius:10px 10px 0 0;min-height:44px}
-nav a[aria-current]{background:var(--bg);color:var(--ink)}
-nav[hidden]{display:none}nav .link{color:#1b1b19}
-header :focus-visible{outline-color:#1b1b19}
+nav button{border:0;background:var(--sign);color:#141414;font-weight:800;margin:0 6px 6px}nav.few .m{display:none}
+nav a{padding:10px 16px;color:var(--ink);font-weight:600;text-decoration:none;border-top:4px solid transparent;min-height:44px}
+nav a[aria-current]{border-color:var(--sign);font-weight:800}
+nav[hidden]{display:none}
 /* On a phone the menu sits at the bottom, in reach of a thumb */
-@media(max-width:700px){header>div{padding-bottom:12px}header h1{font-size:22px}
-nav{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;gap:0;background:var(--sign);padding:0 4px env(safe-area-inset-bottom,0px);border-top:2px solid #1b1b19;align-items:stretch}
-nav a{flex:1;display:grid;place-items:center;border-radius:0;padding:4px 2px;min-height:56px;font-size:15px}
-nav a[aria-current]{background:#1b1b19;color:#fff}
+@media(max-width:700px){header>div{padding-block:10px 8px}.logo{height:42px}
+nav{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;gap:0;background:var(--card);padding:0 4px env(safe-area-inset-bottom,0px);border-top:1px solid var(--line);align-items:stretch}
+nav a{flex:1;display:grid;place-items:center;padding:0 2px 4px;min-height:56px;font-size:15px}
 nav button{order:0;flex:1.15;margin:5px 4px;min-height:48px;padding:4px}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(74px + env(safe-area-inset-bottom,0px))!important}}
 #note{background:var(--ink);color:var(--bg);padding:10px 16px;text-align:center}
 #note:empty{display:none}
 </style>
-<header><div><h1>Jensen job tracker</h1>
+<header><div><div class="row sp"><h1><img class="logo" src="logo.webp" alt="Jensen job tracker" width="560" height="224"></h1><button type="button" id="look" hidden></button></div>
 <nav aria-label="Main"><a href="#jobs">Jobs</a><a href="#hours">Time</a><button type="button" data-act="add">Add</button><a href="#quotes" class="m">Quotes</a><a href="#people">More</a></nav></div></header>
 <div id="note" role="status"></div>
 <style>
 .job{display:block;width:100%;text-align:left;border:0;padding:18px;font-weight:400;background:var(--card);border-radius:12px}
 .job+.job{margin-top:12px}
 .tag{font-size:14px;font-weight:600;border:2px solid var(--line);border-radius:6px;padding:1px 8px;white-space:nowrap}
-.slab{display:flex;height:34px;background:var(--slab);border-radius:5px;overflow:hidden;margin:12px 0 6px}
+.slab{display:flex;height:22px;background:var(--slab) var(--speck);border-radius:4px;overflow:hidden;margin:12px 0 6px}
 .slab i{display:block;background:var(--sign);border-right:2px solid var(--card)}
 .slab.over i{background:var(--bad)}
-.big{font-size:44px;line-height:1.05;font-weight:800}
+.big{font-size:54px;line-height:1}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin-top:16px}
-.figs b{display:block;font-size:21px;line-height:1.2}
+.figs b{display:block;font-size:26px;line-height:1.2}
 .chips button{border-width:2px;border-color:var(--line);padding:4px 14px}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .list{list-style:none;margin:8px 0 0;padding:0}.list li{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .list li>div:first-child{flex:1;overflow-wrap:anywhere}.list .amt{font-weight:800;white-space:nowrap}
@@ -73,7 +73,7 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:c
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid2 button{min-height:64px;font-size:17px}
 .ql{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.ql>:first-child{grid-column:1/-1}.ql label{font-size:14px}.ql .link{justify-self:start;grid-column:1/-1}
 .plan{width:100%;background:var(--bg);border-radius:8px;margin-top:12px}.plan text{fill:var(--ink);font:600 13px Overpass,Arial,sans-serif;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
-.sheet{background:#fff;color:#1b1b19;border-radius:12px;padding:clamp(18px,4vw,40px)}.sheet table{font-size:16px}.sheet th,.sheet td{border-color:#cfcdc6;vertical-align:top}.sheet td:first-child{text-align:left;overflow-wrap:anywhere}.sheet .soft{color:#5a5954}.sheet h2{font-size:26px}
+.sheet{background:#fff;color:#141414;border-radius:12px;padding:clamp(18px,4vw,40px)}.sheet table{font-size:16px}.sheet th,.sheet td{border-color:#cfcdc6;vertical-align:top}.sheet td:first-child{text-align:left;overflow-wrap:anywhere}.sheet .soft{color:#5a5954}.sheet h2{font-size:26px}
 @media print{header,#toast,.noprint{display:none!important}body{background:#fff}main{padding:0;display:block}.sheet{padding:0}}
 .cat{border-top:1px solid var(--line);padding:10px 0}.cat .slab{height:12px;margin:6px 0 0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:9px 5px;text-align:right;border-top:1px solid var(--line)}thead th{border:0;color:var(--soft);font-weight:600}th:first-child{text-align:left}td.t{font-weight:800}
@@ -114,7 +114,7 @@ const STAT=['Bid','Scheduled','In progress','Finished','Lost'];
 const XS={waiting:'Waiting for a yes',approved:'Approved, not billed',billed:'Billed',declined:'Declined'};
 const D={jobs:[],people:[],machines:[],hours:[],equip:[],costs:[],extras:[],checks:[],permits:[],quotes:[],prices:[],studies:[]};
 const QS=['Draft','Sent','Accepted','Declined'];
-const CO={name:'Jensen Custom Construction LLC',line:'Toledo, Oregon · 541-619-4258 · Oregon CCB 201521'};
+const CO={name:'Jensen Custom Construction LLC',line:'Toledo, Oregon · 541-619-4258'};
 let tab='over',find='';
 const PS=['Needed','Applied','Approved','Passed final','Expired'];
 const STARTER=['Call 811 and get utilities marked','Permit approved and on site','Dig and base ready','Forms set, braced and checked for grade','Rebar tied and on chairs','Inspection passed before the pour','Concrete ordered','Pump and extra help booked','Joints cut and surface cured','Forms stripped and site cleaned','Final photos taken','Extras approved and billed'];
@@ -209,7 +209,7 @@ function vQuotes(){
 function vQuote(q){
   const j=byId('jobs',q.jobId),qb=owner()&&host?.qb();
   return `<div class="row sp noprint">${btn('quotes','All quotes','','link')}<div class="row">${host?btn('print','Print or PDF'):''}${btn('quoteEdit','Edit',q.id)}</div></div>
-  <section class="sheet"><div class="row sp" style="align-items:flex-start"><div><h2>${CO.name}</h2><p class="soft">${CO.line}</p></div><div style="text-align:right"><b>Quote ${esc(q.number)}</b><br>${nice(q.date)}</div></div>
+  <section class="sheet"><div class="row sp" style="align-items:flex-start"><div><img src="logo-full.webp" alt="${CO.name}" width="760" height="485" style="width:210px;height:auto;display:block"><p class="soft small" style="margin-top:6px">${CO.line}</p></div><div style="text-align:right"><b>Quote ${esc(q.number)}</b><br>${nice(q.date)}</div></div>
    <p style="margin:24px 0 0"><b>${esc(q.customer)}</b>${j?.address?`<br>${esc(j.address)}`:''}</p><h3 style="margin:18px 0 6px;font-size:21px">${esc(q.title)}</h3>
    <table class="num"><thead><tr><th scope="col">Work</th><th scope="col">Quantity</th><th scope="col">Amount</th></tr></thead><tbody>${(q.lines||[]).map(l=>`<tr><td>${esc(l.desc)}</td><td>${hrs(N(l.qty))} ${esc(l.unit)}<br><span class="soft small">at ${usd(N(l.price))}</span></td><td>${usd(Math.round(N(l.qty)*N(l.price)*100)/100)}</td></tr>`).join('')}</tbody></table>
    <p class="num" style="text-align:right;font-size:28px;font-weight:800;margin-top:14px">Total ${usd(total(q))}</p>
@@ -248,12 +248,19 @@ const sorted=k=>[...D[k]].sort((a,b)=>N(a.order)-N(b.order)||a.name.localeCompar
 const rates=(k,act)=>D[k].length?`<ul class="list">${sorted(k).map(p=>`<li><div>${esc(p.name)}<br><span class="small soft">${p.rate==null?'No cost set':'Costs '+usd(N(p.rate))}, ${p.bill==null?'no charge set':'charged at '+usd(N(p.bill))}${p.active===false?', not on the hours list':''}</span></div>${btn(act,'Edit',p.id,'link')}</li>`).join('')}</ul>`:'';
 function vPeople(){
   const meCard=host?`<section class="card"><div class="row sp"><div><h2>${esc(host.me.name)}</h2><p class="soft">${esc(host.me.email)}</p></div>${btn('signOut','Sign out')}</div></section>`:'';
-  if(!owner())return meCard;
+  if(!owner())return meCard+lookCard();
   return `<div class="row">${btn('person','Add a person','','go')}</div><section class="card"><h2>People</h2><p class="soft small">Cost is what an hour costs you. Charge is what the customer pays.</p>${rates('people','person')||'<p class="soft">Add yourself first.</p>'}</section>
   <section class="card"><div class="row sp"><h2>Equipment</h2>${btn('machine','Add a machine')}</div>${rates('machines','machine')||'<p class="soft">Add the machines you want to track hours on.</p>'}</section>
-  ${host?host.admin():''}${meCard}
+  ${host?host.admin():''}${lookCard()}${meCard}
   ${dl?`<section class="card"><h2>Download a copy</h2><p class="soft small">Opens in Excel or Google Sheets.</p><div class="row" style="margin-top:10px">${['jobs','hours','equip','costs','extras','permits'].map(k=>btn('csv',k==='equip'?'Equipment':k[0].toUpperCase()+k.slice(1),k)).join('')}</div></section>`:''}`;
 }
+// Light, dark, or whatever the phone is set to. Kept on each device.
+const LOOKS=['','light','dark'],LN={'':'Same as phone',light:'Light',dark:'Dark'};
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
+function look(t){if(t!=null){t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;mem.set('jt-look',t)}
+  $('#look').textContent=isDark()?'Light mode':'Dark mode';$('meta[name=theme-color]').content=isDark()?'#1f2021':'#ffffff';document.querySelectorAll('.fl').forEach(i=>i.src=isDark()?'logo-full-dark.webp':'logo-full.webp')}
+if(!window.claude){$('#look').hidden=false;$('#look').onclick=()=>{look(isDark()?'light':'dark');draw()};look();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>look())}
+const lookCard=()=>window.claude?'':`<section class="card"><h2>Light or dark</h2><p class="soft small">Light is easier to read in the sun. This is only for this device.</p><div class="row chips" style="margin-top:10px">${LOOKS.map(k=>`<button type="button" data-act="look" data-id="${k}" aria-pressed="${k===(document.documentElement.dataset.theme||'')}">${LN[k]}</button>`).join('')}</div></section>`;
 function draw(){
   if(!ready)return;
   const r=location.hash.slice(1)||'jobs',j=r.startsWith('job-')&&byId('jobs',r.slice(4));
@@ -404,6 +411,7 @@ document.addEventListener('click',ev=>{
   else if(act==='filter'){filter=id;mem.set('jt-filter',id);draw()}
   else if(act==='wk'){week+=+id;draw()}
   else if(act==='full'){$('#f-p-'+CSS.escape(id)).value='8'}
+  else if(act==='look'){look(id);draw()}
   else if(act==='tab'){tab=id;draw();if(id==='files')host?.docs(location.hash.slice(5))}
   else if(act==='quoteOpen')location.hash='quote-'+id;else if(act==='quotes')location.hash='quotes';else if(act==='print')print();
   else if(act==='qadd'){$('#ql').insertAdjacentHTML('beforeend',qline({}));$('#ql').lastElementChild.querySelector('input').focus()}
@@ -424,7 +432,7 @@ async function start(d){
   if(window.claude)try{db=await window.claude.use('db')}catch{}
   else try{
     const m=await import('./hosted.js');
-    host=await m.connect({$,esc,draw,toast,open,FORMS,F,D,Bad,note:t=>$('#note').textContent=t,tab:t=>{tab=t;draw()},job:()=>location.hash.startsWith('#job-')&&tab==='files'?location.hash.slice(5):''});
+    host=await m.connect({dark:isDark,$,esc,draw,toast,open,FORMS,F,D,Bad,note:t=>$('#note').textContent=t,tab:t=>{tab=t;draw()},job:()=>location.hash.startsWith('#job-')&&tab==='files'?location.hash.slice(5):''});
     if(!host){clearTimeout(stop);return}
     db=host.db;dl=host.dl;
   }catch(e){if(e?.message&&e.code){clearTimeout(stop);$('#view').innerHTML=`<div class="card"><h2>Cannot open the job tracker</h2><p>${esc(e.message)}</p></div>`;return}}
