@@ -182,7 +182,8 @@ let host=null,db=null,dl=null,ready=false,filter='All',week=0,cur=null,pending=n
 // On the website, owners and people with money access see prices; others see only the work.
 const money=()=>!host||host.me.money,owner=()=>!host||host.me.admin;
 const byId=(k,id)=>D[k].find(x=>x.id===id);
-const of=(k,id)=>D[k].filter(x=>x.jobId===id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+// What belongs to a job, newest first. Sorted into jobs once for each new copy of a list, so years of entries stay quick.
+const IX={},of=(k,id)=>{let c=IX[k];if(c?.src!==D[k]){c=IX[k]={src:D[k],m:new Map()};for(const x of[...D[k]].sort((a,b)=>{const p=String(a.date||''),q=String(b.date||'');return p<q?1:p>q?-1:0})){const l=c.m.get(x.jobId);l?l.push(x):c.m.set(x.jobId,[x])}}return[...(c.m.get(id)||[])]};
 function sums(j){
   const h=of('hours',j.id),c=of('costs',j.id),x=of('extras',j.id),cat={};
   let labor=0,hours=0,noRate=0;
@@ -218,7 +219,7 @@ function todo(){
   return out.sort((a,b)=>b[0]-a[0]);
 }
 // The one thing to do next on a job: the first open step, or what its status calls for.
-const steps=j=>D.checks.filter(c=>c.jobId===j.id).sort((a,b)=>N(a.order)-N(b.order));
+const steps=j=>of('checks',j.id).sort((a,b)=>N(a.order)-N(b.order));
 function nextUp(j){
   const c=steps(j),o=c.find(x=>!x.done),go=j.status==='In progress'||j.status==='Scheduled';
   if(j.status==='Bid'&&money()){const q=of('quotes',j.id).filter(x=>x.status!=='Declined').sort((a,b)=>N(b.number)-N(a.number))[0];return q?.status==='Accepted'?{t:'Schedule the job',a:'jobStat',id:j.id+'|Scheduled',b:'Schedule'}:!q?{t:'Make a quote',a:'quote',id:j.id,b:'Start'}:q.status==='Draft'?{t:`Send quote ${q.number??''}`,a:'quoteOpen',id:q.id,b:'Open'}:{t:`Hear back on quote ${q.number??''}`,a:'quoteOpen',id:q.id,b:'Open'}}
@@ -251,7 +252,7 @@ function vOwed(){
 }
 function vCalendar(){
   const t=today(),f=new Date();f.setDate(1);f.setHours(12,0,0,0);f.setMonth(f.getMonth()+calM);const m=iso(f).slice(0,7),s=new Date(f);s.setDate(1-s.getDay());const D0=iso(s),days=Array.from({length:42},(_,i)=>plus(D0,i));while(days.length>35&&days[days.length-7].slice(0,7)!==m)days.length-=7;
-  const seen=new Set(),work=[...D.logs,...D.hours].filter(e=>e.date>=days[0]&&e.date<=t&&byId('jobs',e.jobId)&&!seen.has(e.jobId+e.date)&&seen.add(e.jobId+e.date)).map(e=>({date:e.date,time:'',kind:'Work',text:jobName(e.jobId),sub:[(h=>h&&hrs(h)+' hours')(D.hours.filter(x=>x.jobId===e.jobId&&x.date===e.date).reduce((n,x)=>n+N(x.hours),0)),(D.logs.find(x=>x.jobId===e.jobId&&x.date===e.date&&x.work)?.work||'').slice(0,90)],act:'dayOpen',id:e.jobId+'_'+e.date}));
+  const seen=new Set(),work=[...D.logs,...D.hours].filter(e=>e.date>=days[0]&&e.date<=t&&byId('jobs',e.jobId)&&!seen.has(e.jobId+e.date)&&seen.add(e.jobId+e.date)).map(e=>({date:e.date,time:'',kind:'Work',text:jobName(e.jobId),sub:[(h=>h&&hrs(h)+' hours')(of('hours',e.jobId).filter(x=>x.date===e.date).reduce((n,x)=>n+N(x.hours),0)),(of('logs',e.jobId).find(x=>x.date===e.date&&x.work)?.work||'').slice(0,90)],act:'dayOpen',id:e.jobId+'_'+e.date}));
   const all=[...agenda(days[0],days[days.length-1]),...work].sort((x,y)=>x.date.localeCompare(y.date)),l=calD?all.filter(e=>e.date===calD):calM?all.filter(e=>e.date.slice(0,7)===m):agenda(t,plus(t,30));
   return `${money()?`<div class="row">${btn('pour','Plan a pour',calD&&'||'+calD,'go')}${btn('event','Add something else',calD)}</div>`:''}
   <section class="card"><div class="row sp">${btn('calM','<span aria-hidden="true">‹</span>','-1','','Earlier month')}<h2>${f.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2>${btn('calM','<span aria-hidden="true">›</span>','1','','Later month')}</div>
@@ -270,13 +271,13 @@ function setup(){
 function vJobs(){
   if(filter!=='All'&&!D.jobs.some(j=>j.status===filter))filter='All';
   const t=today(),l=todo(),all=l.length<=2||allTodo,owe=money()?owing().reduce((n,x)=>n+x[1].due,0):0,js=D.jobs.filter(j=>(filter==='All'||j.status===filter)&&(!find||[j.name,j.client,j.address].join(' ').toLowerCase().includes(find.toLowerCase()))).sort((a,b)=>String(b.start||'').localeCompare(String(a.start||'')));
-  const on=j=>{if(j.status!=='In progress')return'';const h=D.hours.filter(e=>e.jobId===j.id&&e.date===t).reduce((n,e)=>n+N(e.hours),0),g=h||D.logs.some(e=>e.jobId===j.id&&e.date===t);return `<span class="small ${g?'yes':'soft'}">${h?hrs(h)+' hours logged today':g?'Logged today':'Nothing logged today'}</span><br>`};
+  const on=j=>{if(j.status!=='In progress')return'';const h=of('hours',j.id).filter(e=>e.date===t).reduce((n,e)=>n+N(e.hours),0),g=h||of('logs',j.id).some(e=>e.date===t);return `<span class="small ${g?'yes':'soft'}">${h?hrs(h)+' hours logged today':g?'Logged today':'Nothing logged today'}</span><br>`};
   return `<div class="sky"><div><b>${day(t).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</b><br><span class="soft small">${wxLine(t)}</span></div>${owner()?btn('job',ic('add')+'New job','',D.jobs.length?'':'go'):''}</div>
   ${(d=>d?`<div class="needs"><b>You were in the middle of something</b><span class="small">${esc({log:'Logging work',cost:'An expense',quote:'A quote',job:'A job'}[d.kind]||FORMS[d.kind](d.id)?.title||'An entry')}, not saved yet. Photos need to be picked again.</span><div class="row" style="margin-top:6px">${btn('draftOpen','Keep going','','go')}${btn('draftDrop','Throw away','','link')}</div></div>`:'')(cur?null:draft())}
   ${D.jobs.length?'':setup()}${l.length?`<section class="card band"><h2 class="gh">Needs you<small>${l.length}</small></h2><ul class="list">${l.slice(0,all?99:1).map(([n,act,id,x])=>`<li class="l${n}"><div>${x}</div>${btn(act,'Open',id,'link')}</li>`).join('')}${all?'':`<li>${btn('allTodo',`Show all ${l.length}`,'','link')}</li>`}</ul></section>`:''}
   <section>${D.jobs.length>6?`<label style="margin-bottom:12px">Find a job<input id="find" type="search" value="${esc(find)}" autocomplete="off"></label>`:''}
   ${D.jobs.length>1?`<div class="stats">${GO.filter(s=>D.jobs.some(j=>j.status===s)).map(s=>`<button type="button" class="${SC[s]||''}" data-act="filter" data-id="${s}" aria-pressed="${s===filter}"><b>${D.jobs.filter(j=>j.status===s).length}</b>${s}</button>`).join('')}</div>`:''}
-  ${GO.map(g=>{const l=js.filter(j=>j.status===g);return l.length?`<h2 class="gh2">${g}</h2>${l.map(j=>jobRow(j,on(j))).join('')}`:''}).join('')||`<div class="card"><h2>${D.jobs.length?'No jobs found':'No jobs yet'}</h2><p class="soft">${D.jobs.length?'Try another name.':!owner()?'The owner has not added you to a project yet.':'Add your first job, then log hours and costs against it.'}</p></div>`}</section>
+  ${GO.map(g=>{const l=js.filter(j=>j.status===g);const cut=g==='Finished'&&filter==='All'&&!find&&l.length>10;return l.length?`<h2 class="gh2">${g}</h2>${(cut?l.slice(0,10):l).map(j=>jobRow(j,on(j))).join('')}${cut?`<div class="row" style="margin-top:10px">${btn('filter',`Show all ${l.length} finished`,'Finished')}</div>`:''}`:''}).join('')||`<div class="card"><h2>${D.jobs.length?'No jobs found':'No jobs yet'}</h2><p class="soft">${D.jobs.length?'Try another name.':!owner()?'The owner has not added you to a project yet.':'Add your first job, then log hours and costs against it.'}</p></div>`}</section>
   ${D.jobs.length?setup():''}${owe>.005?`<button type="button" class="needs" style="border-color:var(--ok);background:var(--okbg)" data-act="go" data-id="owed"><b class="num">${usd(Math.round(owe))} to collect</b><span class="small">See who owes what</span></button>`:''}`;
 }
 const callLinks=j=>[j.phone&&`<a class="btn" href="tel:${esc(j.phone.replace(/[^\d+]/g,''))}" aria-label="Call ${esc(j.phone)}">${ic('phone')}Call</a><a class="btn" href="sms:${esc(j.phone.replace(/[^\d+]/g,''))}">${ic('text')}Text</a>`,j.address&&`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(j.address)}" target="_blank" rel="noopener">${ic('pin')}Map</a>`].filter(Boolean).join('');
