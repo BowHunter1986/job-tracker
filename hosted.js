@@ -169,7 +169,6 @@ export async function connect(app) {
   let link = '';
   FORMS.link = () => ({ title: 'Send them this link', copy: 1, fields: [fld('msg', 'Text or email it to them yourself. It works once, for 3 days, and lets them choose a password.', 'area', link)] });
   const invite = async id => { try { link = back + '#invite-' + (await call('invite', { id })).token; app.open('link'); } catch (x) { toast(x.message); } };
-  FORMS.dropbox = () => ({ title: 'Connect Dropbox', fields: [fld('key', 'Dropbox app key', 'text', box?.key || ''), fld('root', 'Folder for projects', 'text', box?.root || '', { help: 'Leave blank to use the app’s own Dropbox folder.' })], async save(v) { const r = await call('dropbox_start', { key: v.key.trim(), root: v.root.trim(), back }); location.href = r.url; await new Promise(() => {}); } });
   FORMS.upload = job => ({ title: 'Add documents', fields: [fld('type', 'Kind of document', 'select', 'photos', { opts: types().filter(t => t[0] !== 'other') }), fld('files', '', 'html', '<label>Files<input type="file" id="f-files" multiple></label>')],
     async save(v) { const l = [...$('#f-files').files]; if (!l.length) throw new app.Bad('Pick at least one file.'); setTimeout(() => send(job, v.type, l)); } });
   const qbDo = (what, send) => async (id, b) => {
@@ -177,6 +176,7 @@ export async function connect(app) {
     b.disabled = true; try { await call('qb_quote', { id, what, send }); await refresh(); toast(send ? 'Emailed from QuickBooks' : 'Saved in QuickBooks'); draw(); } catch (x) { b.disabled = false; toast(x.message); }
   };
   const acts = {
+    async dropbox(id, b) { b.disabled = true; try { location.href = (await call('dropbox_start', { back })).url; } catch (x) { b.disabled = false; toast(x.message); } },
     qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true),
     async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
     async signOut(id, b) { if (queue.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); location.replace('./'); location.reload(); },

@@ -23,7 +23,7 @@ One place to run every job, so the owner can see what a job really cost against 
 
 | Connection | What it does | What it needs |
 |---|---|---|
-| Dropbox | Makes a folder for each project with 01 Bid, 02 Contract, 03 Plans and Permits, 04 Photos, 05 Change Orders, 06 Invoices and 07 Receipts. Files added on either side show on the other | A Dropbox app key, then the owner presses Connect |
+| Dropbox | Makes a folder for each project with 01 Bid, 02 Contract, 03 Plans and Permits, 04 Photos, 05 Change Orders, 06 Invoices and 07 Receipts. Files added on either side show on the other | The owner presses Connect Dropbox on the More page. The Dropbox app is made and can open only its own folder |
 | Claude | Measures from up to 6 photos, draws a plan with lengths, and starts a quote | An Anthropic API key |
 | QuickBooks | Saves a quote as an estimate, emails it, and makes the invoice from it | An Intuit developer app with production keys |
 

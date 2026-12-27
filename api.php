@@ -27,6 +27,9 @@ const SHARED = ['people', 'machines', 'prices'];           // lists not tied to 
 const PRIVATE_COLLS = ['costs', 'extras', 'quotes', 'prices', 'studies']; // never sent to people without money access
 const CREW = ['hours', 'equip', 'checks'];       // what people without money access may add or change
 
+// Identifies our Dropbox app, which can open only its own folder. Not a secret: sign-in uses PKCE and returns only to our address.
+const DROPBOX_APP = 'wuyswjdhnvbwpu6';
+
 class Stop extends Exception { public function __construct(public int $status, string $m) { parent::__construct($m); } }
 function stop(int $s, string $m): never { throw new Stop($s, $m); }
 function priv(): string { return getenv('JT_PRIVATE') ?: dirname(__DIR__) . '/private'; }
@@ -424,7 +427,7 @@ function run(string $a, array $in): mixed {
       dbx('files/delete_v2', ['path' => $f['id']]); q('DELETE FROM files WHERE id=?', [$f['id']]); return ['ok' => true];
 
     case 'dropbox_start':                          // PKCE sign-in, so no app secret is ever stored
-      need_admin(); $key = str($in, 'key') ?: (string)setting('dbx_key'); if (!preg_match('/^[a-z0-9]{10,30}$/', $key)) stop(400, 'Enter the Dropbox app key.');
+      need_admin(); $key = str($in, 'key') ?: DROPBOX_APP; if (!preg_match('/^[a-z0-9]{10,30}$/', $key)) stop(400, 'Enter the Dropbox app key.');
       $rootp = str($in, 'root'); if ($rootp !== '' && !preg_match('~^/[^\\\\]+$~u', $rootp)) stop(400, 'The folder needs to start with /');
       $v = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '='); $st = bin2hex(random_bytes(16));
       put('dbx_pending', json_encode(['v' => $v, 'state' => $st, 'key' => $key, 'root' => rtrim($rootp, '/'), 'back' => str($in, 'back')]));
