@@ -103,7 +103,8 @@ try:
         i = boss('user_save', {'id': '', 'name': name, 'email': name + '@x.co', 'money': money, 'on': True, 'jobs': jobs})[1]['id']; t = boss('invite', {'id': i})[1]['token']
         assert c('accept', {'token': t, 'password': PW})[0] == 200 and C()('accept', {'token': t, 'password': PW})[0] == 403; return i
     cid = person(crew, 'crew', False, ['j1']); lid = person(lead, 'lead', True, ['j1'])
-    ok('short password refused', C()('accept', {'token': boss('invite', {'id': lid})[1]['token'], 'password': 'short'})[0] == 400)
+    tok = boss('invite', {'id': lid})[1]['token']; ok('7 characters refused, 8 accepted', C()('accept', {'token': tok, 'password': 'seven77'})[0] == 400 and C()('accept', {'token': tok, 'password': 'eight888'})[0] == 200)
+    tok = boss('invite', {'id': lid})[1]['token']; lead('accept', {'token': tok, 'password': PW})
     ok('files list makes the project folders', boss('files', {'job': 'j1'})[0] == 200 and '/jobs/2026-12 north slab/04 photos' in BOX and '/jobs/2026-12 north slab/07 receipts' in BOX, list(BOX))
     d = crew('pull')[1]['docs']; t = json.dumps(d)
     ok('crew sees only their project', [j['id'] for j in d['jobs']] == ['j1'])

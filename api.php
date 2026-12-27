@@ -89,7 +89,7 @@ function sign_in(string $uid): void {
   q('INSERT INTO sessions VALUES(?,?,?)', [hash('sha256', $t), $uid, $exp]);
   send_cookie($t, $exp);
 }
-function check_pw(string $p): string { if (strlen($p) < 10) stop(400, 'Use a password of at least 10 characters.'); if (strlen($p) > 72) stop(400, 'Use a password of 72 characters or fewer.'); return password_hash($p, PASSWORD_BCRYPT); }
+function check_pw(string $p): string { if (strlen($p) < 8) stop(400, 'Use a password of at least 8 characters.'); if (strlen($p) > 72) stop(400, 'Use a password of 72 characters or fewer.'); return password_hash($p, PASSWORD_BCRYPT); }
 function limit(array $who): void { q('DELETE FROM fails WHERE at<?', [time() - 900]); foreach ($who as $w => $max) if (one('SELECT count(*) n FROM fails WHERE who=?', [$w])['n'] >= $max) stop(429, 'Too many tries. Wait 15 minutes, then try again.'); }
 function pub(array $u): array { return ['id' => $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'admin' => (bool)$u['admin'], 'money' => money($u)]; }
 function str(array $in, string $k, int $max = 200): string { $v = $in[$k] ?? ''; if (!is_string($v) || !mb_check_encoding($v, 'UTF-8') || mb_strlen($v) > $max) stop(400, 'Check what you entered.'); return trim($v); }

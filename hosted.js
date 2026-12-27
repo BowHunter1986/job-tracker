@@ -31,7 +31,7 @@ export async function connect(app) {
   });
   const same = v => { if (v.password !== v.again) throw { message: 'The two passwords are different.' }; };
   const secret = location.hash.match(/^#(setup|invite)-([a-f0-9]+)$/);
-  const pw = [['password', 'New password, 10 or more characters', 'password', 'new-password'], ['again', 'Password again', 'password', 'new-password']];
+  const pw = [['password', 'New password, 8 or more characters', 'password', 'new-password'], ['again', 'Password again', 'password', 'new-password']];
   if (secret?.[1] === 'invite') {
     await form('Choose your password', 'You will use it with your email to sign in.', pw, 'Save and sign in', async v => { same(v); await call('accept', { token: secret[2], password: v.password }); });
     location.replace('./'); return new Promise(() => {});
