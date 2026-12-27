@@ -20,7 +20,7 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'permits' => ['jobId' => 's', 'kind' => 's', 'number' => 's', 'agency' => 's', 'status' => 's', 'applied' => 's', 'expires' => 's', 'inspect' => 's', 'note' => 's', 'fileId' => 's'],
   'costs' => ['jobId' => 's', 'amount' => 'n', 'date' => 's', 'cat' => 's', 'vendor' => 's', 'note' => 's', 'billIn' => 'b', 'fileId' => 's'],
   'extras' => ['jobId' => 's', 'desc' => 's', 'amount' => 'n', 'date' => 's', 'status' => 's', 'how' => 's', 'okDate' => 's'],
-  'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's'],
+  'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's', 'notices' => 's'],
   'prices' => ['name' => 's', 'unit' => 's', 'price' => 'n', 'active' => 'b', 'order' => 'n'],
   'logs' => ['jobId' => 's', 'date' => 's', 'weather' => 's', 'hi' => 'n', 'lo' => 'n', 'work' => 's', 'problems' => 's', 'files' => 'f'],
   'pours' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'what' => 's', 'ordered' => 'n', 'supplier' => 's', 'mix' => 's', 'pump' => 's', 'pumpTime' => 'h', 'note' => 's'],
@@ -175,7 +175,7 @@ function write(array $u, array $in): void {
     }
     elseif (!one("SELECT 1 FROM docs WHERE coll='jobs' AND id=?", [$new['jobId'] ?? ''])) stop(400, 'Pick a job.');
     foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
-    if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_diff_key(json_decode($a['data'], true), ['seen' => 1]);   // deleting, then Undo, keeps the approval
+    if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1]);   // deleting, then Undo, keeps the approval
     if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
     if ($coll === 'logs') { if (trim(($new['work'] ?? '') . ($new['problems'] ?? '')) === '' && empty($new['files'])) stop(400, 'Say what got done, or add a photo.'); $new['by'] = $old['by'] ?? $u['name']; }
     if ($coll === 'pours') { if (trim($new['what'] ?? '') === '') stop(400, 'Enter what is being poured.'); if (($new['ordered'] ?? null) !== null && !($new['ordered'] > 0 && $new['ordered'] <= 5000)) stop(400, 'Check the yards.'); }
@@ -325,6 +325,88 @@ function sent_item(array $r, string $kind, array $s): array {
   $st = strtolower($d['status'] ?? '');
   return $o + ['state' => in_array($st, ['accepted', 'approved', 'billed'], true) ? 'yes' : ($st === 'declined' ? 'no' : ($r['at'] + ANSWER_DAYS * 86400 < time() ? 'late' : 'open'))];
 }
+// ---------- the signed copy: a PDF made from exactly what the customer saw and answered. It is the same every time it is opened.
+class Pdf {
+  const W = [[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500], [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]];   // letter widths of Helvetica and Helvetica Bold
+  public float $y = 60; private array $p = ['']; private array $im = [];
+  public function __construct(private string $foot) {}
+  private static function enc(string $t): string { return (string)mb_convert_encoding(strtr($t, ["\t" => ' ', "\r" => '']), 'Windows-1252', 'UTF-8'); }
+  private static function wide(string $t, float $z, int $b): float { $n = 0; for ($i = 0, $l = strlen($t); $i < $l; $i++) $n += self::W[$b][max(0, ord($t[$i]) - 32)] ?? 556; return $n * $z / 1000; }
+  public function room(float $h): void { if ($this->y + $h > 730) { $this->p[] = ''; $this->y = 60; } }
+  private function put(string $t, float $x, float $y, float $z, int $b, float $g): void { $this->p[count($this->p) - 1] .= sprintf("BT %.2F g /F%d %.1F Tf %.2F %.2F Td (%s) Tj ET\n", $g, $b + 1, $z, $x, 792 - $y, strtr($t, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)'])); }
+  // Text that wraps inside its width. Returns how tall it is; $draw = false only measures.
+  public function text(string $t, float $x = 54, float $w = 504, float $z = 10.5, int $b = 0, float $g = 0, bool $right = false, bool $flow = true, bool $draw = true): float {
+    $h = 0; $lh = $z * 1.38;
+    foreach (explode("\n", self::enc($t)) as $para) {
+      $line = ''; $out = [];
+      foreach (explode(' ', $para) as $word) {
+        while (self::wide($word, $z, $b) > $w) { if ($line !== '') { $out[] = $line; $line = ''; } $k = strlen($word); while ($k > 1 && self::wide(substr($word, 0, $k), $z, $b) > $w) $k--; $out[] = substr($word, 0, $k); $word = substr($word, $k); }
+        $try = $line === '' ? $word : "$line $word"; if (self::wide($try, $z, $b) > $w) { $out[] = $line; $line = $word; } else $line = $try;
+      }
+      $out[] = $line;
+      foreach ($out as $l) { if ($draw && $flow) { $this->room($lh); $this->put($l, $right ? $x + $w - self::wide($l, $z, $b) : $x, $this->y + $z, $z, $b, $g); $this->y += $lh; } elseif ($draw) $this->put($l, $right ? $x + $w - self::wide($l, $z, $b) : $x, $this->y + $h + $z, $z, $b, $g); $h += $lh; }
+    }
+    return $h;
+  }
+  public function line(float $x = 54, float $w = 504, float $g = .75): void { $this->p[count($this->p) - 1] .= sprintf("%.2F G .8 w %.2F %.2F m %.2F %.2F l S\n", $g, $x, 792 - $this->y, $x + $w, 792 - $this->y); }
+  public function jpeg(string $b, float $x, float $y, float $mw, float $mh): float {
+    $i = @getimagesizefromstring($b); if (!$i || $i[2] !== IMAGETYPE_JPEG || ($i['channels'] ?? 3) !== 3) return 0;
+    $k = min($mw / $i[0], $mh / $i[1]); $this->im[] = [$b, $i[0], $i[1]];
+    $this->p[count($this->p) - 1] .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /I%d Do Q\n", $i[0] * $k, $i[1] * $k, $x, 792 - $y - $i[1] * $k, count($this->im)); return $i[1] * $k;
+  }
+  public function out(string $title, int $at): string {
+    $n = count($this->p); $o = [1 => '<</Type/Catalog/Pages 2 0 R/Lang(en-US)/ViewerPreferences<</DisplayDocTitle true>>>>', 2 => '', 3 => '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>', 4 => '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>', 5 => '<</Title(' . strtr(self::enc($title), ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']) . ')/Author(Jensen Custom Construction LLC)/CreationDate(D:' . gmdate('YmdHis', $at) . 'Z)>>'];
+    $res = '<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<<'; foreach ($this->im as $i => [$b, $w, $h]) { $k = count($o) + 1; $res .= '/I' . ($i + 1) . " $k 0 R"; $o[$k] = "<</Type/XObject/Subtype/Image/Width $w/Height $h/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length " . strlen($b) . ">>stream\n$b\nendstream"; } $res .= '>>>>'; $kids = '';
+    for ($i = 0; $i < $n; $i++) {
+      $foot = $this->foot . '   Page ' . ($i + 1) . " of $n"; $this->p[$i] .= sprintf("BT .4 g /F1 8.5 Tf 54 34 Td (%s) Tj ET\n", strtr(self::enc($foot), ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']));
+      $k = count($o) + 1; $kids .= "$k 0 R "; $o[$k] = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources$res/Contents " . ($k + 1) . ' 0 R>>'; $o[$k + 1] = '<</Length ' . strlen($this->p[$i]) . ">>stream\n{$this->p[$i]}endstream";
+    }
+    $o[2] = "<</Type/Pages/Count $n/Kids[$kids]>>"; $f = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; $x = ''; foreach ($o as $k => $b) { $x .= sprintf("%010d 00000 n \n", strlen($f)); $f .= "$k 0 obj\n$b\nendobj\n"; }
+    return $f . "xref\n0 " . (count($o) + 1) . "\n0000000000 65535 f \n$x" . "trailer\n<</Size " . (count($o) + 1) . "/Root 1 0 R/Info 5 0 R>>\nstartxref\n" . strlen($f) . "\n%%EOF\n";
+  }
+}
+const RIGHTS = "You have the right to receive the work and materials described in this contract.\nYou have the right to resolve disputes through the means described in this contract.\nYou have the right to file a complaint with the Oregon Construction Contractors Board (CCB), at oregon.gov/ccb.\nThis contract does not contain an arbitration or mediation clause.";
+function contract(): array { $c = json_decode((string)setting('contract'), true) ?: []; return ['address' => $c['address'] ?? '', 'rights' => $c['rights'] ?? RIGHTS]; }
+function set_contract(array $in): array { need_admin(); $c = ['address' => preg_replace('/\s+/u', ' ', str($in, 'address')), 'rights' => str($in, 'rights', 6000) ?: RIGHTS]; put('contract', json_encode($c, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); return $c; }
+function signed_name(string $kind, array $a): string { return safe_name(($kind === 'quotes' ? 'Quote ' . ($a['seen']['number'] ?? '') : 'Extra ' . mb_substr($a['seen']['desc'] ?? '', 0, 40)) . " signed by {$a['name']} " . date('Y-m-d', $a['at'])) . '.pdf'; }
+function signed_pdf(string $kind, array $a): string {
+  $q = $kind === 'quotes'; $s = $a['seen']; $usd = fn($n) => ($n < 0 ? '-$' : '$') . number_format(abs($n), 2); $day = fn($d) => ($t = strtotime((string)$d)) ? date('F j, Y', $t) : '';
+  $what = $q ? 'Contract, quote ' . ($s['number'] ?? '') : 'Extra work approval'; $by = 'Jensen Custom Construction LLC'; $p = new Pdf("$by, Oregon CCB #201521.   $what, signed by {$a['name']}.");
+  $p->jpeg((string)file_get_contents(__DIR__ . '/logo-print.jpg'), 54, 44, 150, 84);
+  $p->y = 52; $p->text($what, 254, 304, 17, 1, 0, true); $p->text($day($s['date'] ?? ''), 254, 304, 10.5, 0, .3, true);
+  $p->y = 140; $p->line(); $p->y += 10;
+  $l = $p->text("Contractor", 54, 236, 9, 1, .35, false, false); $r = $p->text('Customer', 314, 244, 9, 1, .35, false, false); $p->y += $l;
+  $l = $p->text($by . "\n" . (($a['contract']['address'] ?? '') ?: 'Toledo, Oregon') . "\n541-619-4258\njensencustomconstructionllc@gmail.com\nOregon CCB license 201521", 54, 236, 10.5, 0, 0, false, false);
+  $r = $p->text(($q && ($s['customer'] ?? '') !== '' ? $s['customer'] : $a['name']) . "\nJob: " . ($a['job']['name'] ?? '') . (($a['job']['address'] ?? '') !== '' ? "\nWhere the work is: " . $a['job']['address'] : ''), 314, 244, 10.5, 0, 0, false, false);
+  $p->y += max($l, $r) + 12;
+  if ($q) {
+    if (($s['title'] ?? '') !== '') { $p->text($s['title'], 54, 504, 13, 1); $p->y += 4; }
+    $p->text('Work', 54, 280, 9, 1, .35, false, false); $p->text('Quantity', 340, 118, 9, 1, .35, false, false); $p->y += $p->text('Amount', 458, 100, 9, 1, .35, true, false) + 3;
+    foreach ($s['lines'] ?? [] as $x) {
+      $qty = rtrim(rtrim(number_format((float)$x['qty'], 2), '0'), '.') . ' ' . $x['unit'] . ' at ' . $usd($x['price']); $h = max($p->text($x['desc'], 54, 276, 10.5, 0, 0, false, false, false), $p->text($qty, 340, 118, 10.5, 0, 0, false, false, false)); $p->room(min($h + 10, 600)); $p->line(); $p->y += 5;
+      if ($h > 600) { $p->text("$qty   " . $usd(round($x['qty'] * $x['price'], 2)), 54, 504, 10.5, 1); $p->text($x['desc']); }
+      else { $p->text($x['desc'], 54, 276, 10.5, 0, 0, false, false); $p->text($qty, 340, 118, 10.5, 0, 0, false, false); $p->text($usd(round($x['qty'] * $x['price'], 2)), 458, 100, 10.5, 0, 0, true, false); $p->y += $h; }
+      $p->y += 5;
+    }
+  } else { $p->text('Extra work added to the job', 54, 504, 13, 1); $p->y += 2; $p->text($s['desc'] ?? ''); $p->y += 6; }
+  $p->room(34); $p->line(54, 504, .2); $p->y += 6; $p->text(($q ? 'Total ' : 'Price added to the job total ') . $usd($a['total']), 54, 504, 15, 1, 0, true); $p->y += 8;
+  $part = function (string $h, string $t) use ($p) { if (trim($t) === '') return; $p->room(44); $p->text($h, 54, 504, 11.5, 1); $p->y += 1; $p->text($t); $p->y += 9; };
+  if ($q) { $part('Notes', $s['note'] ?? ''); $part('Payment and terms', $s['terms'] ?? ''); $part('Your rights', $a['contract']['rights'] ?? ''); } else $part('Terms', 'This is part of the contract for this job. Everything else in that contract stays the same.');
+  $p->room(178); $p->y += 4; $p->text('Signatures', 54, 504, 11.5, 1); $p->y += 2; $p->text("{$a['name']} approved " . ($q ? 'this contract, its price and its terms' : 'this extra work and its price') . ' and agreed to sign it electronically.'); $p->y += 10;
+  $top = $p->y; $sig = isset($a['sig']) ? base64_decode($a['sig']) : ''; if (!$sig || !$p->jpeg($sig, 54, $top, 220, 62)) { $p->y = $top + 34; $p->text($a['name'], 54, 236, 19, 0, 0, false, false); }
+  $p->y = $top + 66; $p->line(54, 236, 0); $p->line(314, 244, 0); $p->y -= 24; $p->text(($a['by'] ?? '') ?: $by, 314, 244, 12, 0, 0, false, false); $p->y += 28;
+  $p->text("{$a['name']}, customer\nSigned " . date('F j, Y \a\t g:i A T', $a['at']) . (!empty($a['ip']) ? "\nFrom internet address {$a['ip']}" : ''), 54, 236, 9.5, 0, .2, false, false);
+  $p->text("$by\nOffered through the job tracker" . (!empty($a['sent']) ? ' ' . date('F j, Y', $a['sent']) : ''), 314, 244, 9.5, 0, .2, false, false); $p->y += 48;
+  $p->text('Record ' . strtoupper(substr(hash('sha256', json_encode(array_diff_key($a, ['sig' => 1]))), 0, 12)), 54, 504, 8.5, 0, .4);
+  return $p->out("$what, {$a['name']}", $a['at']);
+}
+function show_pdf(string $kind, array $a): never { header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="' . preg_replace('/[^\x20-\x7e]|["\\\\%]/', '_', signed_name($kind, $a)) . '"'); header('Cache-Control: private, no-store'); echo signed_pdf($kind, $a); exit; }
+// A copy in the job's Dropbox folder, beside the contract or the change orders.
+function keep_pdf(string $job, string $kind, array $a): void {
+  if (!setting('dbx_refresh')) return;
+  $t = $kind === 'quotes' ? 'contract' : 'changes'; $f = folder($job, json_decode(one("SELECT data FROM docs WHERE coll='jobs' AND id=?", [$job])['data'], true));
+  $m = dbx('files/upload', ['path' => $f['folder_id'] . '/' . TYPES[$t] . '/' . signed_name($kind, $a), 'mode' => 'add', 'autorename' => true], signed_pdf($kind, $a)); q('INSERT OR REPLACE INTO files VALUES(?,?,?,?)', [$m['id'], $job, $t, $m['name']]);
+}
 // The customer says yes or no. Only the exact quote or extra they were sent can be answered, and only once.
 function share_answer(array $in): array {
   if (me()) stop(403, 'You are signed in to the job tracker. Only the customer can answer from this page.');
@@ -332,12 +414,14 @@ function share_answer(array $in): array {
   $s = isset(SENT[$kind]) && is_int($in['i'] ?? null) ? ($r['d'][$kind][$in['i']] ?? null) : null;
   if (!$s || !is_bool($yes)) stop(400, 'That could not be saved.');
   if (mb_strlen($name) < 2) stop(400, 'Please type your name.');
+  $sig = str($in, 'sig', 200000); $img = null;       // drawn with a finger; the page sends a small JPEG
+  if ($sig !== '' && $yes) { $img = str_starts_with($sig, 'data:image/jpeg;base64,') ? base64_decode(substr($sig, 23), true) : false; $i = $img ? @getimagesizefromstring($img) : false; if (!$i || $i[2] !== IMAGETYPE_JPEG || $i[0] > 1600 || $i[1] > 800) stop(400, 'The signature did not come through. Please sign again.'); }
   db()->exec('BEGIN IMMEDIATE');
   try {
     $v = sent_item($r, $kind, $s);
     if ($v['state'] !== 'open') stop(409, ['changed' => 'This was changed after it was sent to you. Please ask for the new one.', 'late' => 'The time to approve this online has passed. Please call us.'][$v['state']] ?? 'This was already answered.');
     $a = ['yes' => $yes, 'name' => $name, 'at' => time(), 'total' => sent_total($kind, $s)];
-    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($a + ['seen' => sent_part($kind, $s)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
+    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($full = $a + ['seen' => sent_part($kind, $s), 'job' => ['name' => $r['d']['name'], 'address' => $r['d']['address']], 'contract' => $r['d']['contract'] ?? null, 'by' => one('SELECT name FROM users WHERE id=?', [$r['by_user']])['name'] ?? '', 'sent' => $r['at'], 'ip' => $_SERVER['REMOTE_ADDR'] ?? ''] + ($img ? ['sig' => base64_encode($img)] : []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
     $save = fn($c, $id, $d) => q('UPDATE docs SET data=?,at=? WHERE coll=? AND id=?', [json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time(), $c, $id]);
     $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $s['id']])['data'], true); $d['answer'] = $a;
     if ($kind === 'extras') { $d['status'] = $yes ? 'approved' : 'declined'; $d['how'] = "$name, online"; $d['okDate'] = $yes ? date('Y-m-d') : ''; }
@@ -348,6 +432,7 @@ function share_answer(array $in): array {
     }
     $save($kind, $s['id'], $d); bump(); db()->exec('COMMIT');
   } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+  if ($yes) try { keep_pdf($r['job_id'], $kind, $full); } catch (Throwable $e) { error_log('job tracker: signed copy: ' . $e->getMessage()); }   // it can still be opened from the tracker
   try {
     $what = $kind === 'quotes' ? 'quote ' . ($s['number'] ?? '') : 'extra work';
     if (setting('notify')) tell("$name " . ($yes ? 'approved' : 'turned down') . " $what for " . $r['d']['name'], "$name " . ($yes ? 'approved' : 'turned down') . " $what for {$r['d']['name']}: $" . number_format($a['total'], 2) . ".\n\nOpen the job tracker: https://tracker.jensencustomconstruction.com/#job-{$r['job_id']}\n");
@@ -440,7 +525,7 @@ function share_make(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
   $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes'); $xs = $ids('extras');
   if (!$fs && !$qs && !$xs || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
-  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []];
+  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []);
   foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
   foreach (['quotes' => $qs, 'extras' => $xs] as $k => $l) foreach ($l as $id) {   // a copy, so later edits do not change what the customer was sent
     $r = one('SELECT data FROM docs WHERE coll=? AND id=? AND job_id=?', [$k, $id, $job]) ?? stop(404, $k === 'quotes' ? 'That quote was not found.' : 'That extra was not found.');
@@ -568,7 +653,7 @@ function qb(string $path, ?array $body = null, bool $empty = false): array {
 // Looks up what customers have paid on this job's invoices and logs whatever is not logged here yet.
 function qb_paid(string $job): array {
   need_job(need_admin(), $job); $n = 0; $all = 0.0;
-  foreach (q("SELECT data FROM docs WHERE coll='quotes' AND job_id=?", [$job])->fetchAll() as $r) {
+  foreach (q("SELECT data FROM docs WHERE coll IN ('quotes','extras') AND job_id=?", [$job])->fetchAll() as $r) {
     $d = json_decode($r['data'], true); if (empty($d['qbInvoice'])) continue;
     $v = qb('invoice/' . rawurlencode((string)$d['qbInvoice']))['Invoice']; $n++; $all += (float)($v['TotalAmt'] ?? 0) - (float)($v['Balance'] ?? 0);
   }
@@ -591,27 +676,37 @@ function tell(string $subject, string $text, ?array $to = null): bool {
   return $ok;
 }
 function qb_quote(array $in): array {
-  $id = str($in, 'id'); $what = str($in, 'what'); if (!in_array($what, ['Estimate', 'Invoice'], true)) stop(400, 'Bad request.');
-  $d = json_decode(one("SELECT data FROM docs WHERE coll='quotes' AND id=?", [$id])['data'] ?? 'null', true) ?? stop(404, 'That quote was not found.');
+  $id = str($in, 'id'); $what = str($in, 'what'); $x = ($in['kind'] ?? '') === 'extras'; $coll = $x ? 'extras' : 'quotes'; if (!in_array($what, $x ? ['Invoice'] : ['Estimate', 'Invoice'], true)) stop(400, 'Bad request.');
+  $doc = one('SELECT data FROM docs WHERE coll=? AND id=?', [$coll, $id]) ?? stop(404, $x ? 'That extra was not found.' : 'That quote was not found.'); $d = json_decode($doc['data'], true);
+  $j = json_decode(one("SELECT data FROM docs WHERE coll='jobs' AND id=?", [$d['jobId']])['data'] ?? 'null', true) ?: [];
+  $keep = $d;                                      // what gets saved; $d is what QuickBooks is sent
+  if ($x) {                                        // an approved extra is a bill of its own, to the same customer as the job's quote
+    if (!in_array($d['status'], ['approved', 'billed'], true)) stop(409, 'The customer has to approve the extra first.');
+    if (($d['amount'] ?? 0) <= 0) stop(400, 'QuickBooks invoices need a price above zero. Enter a credit in QuickBooks as a credit memo.');
+    $to = ['customer' => $j['client'] ?? '', 'email' => $j['email'] ?? '']; foreach (q("SELECT data FROM docs WHERE coll='quotes' AND job_id=? ORDER BY at", [$d['jobId']])->fetchAll() as $r) { $y = json_decode($r['data'], true); if (($y['status'] ?? '') === 'Accepted') $to = ['customer' => $y['customer'], 'email' => $y['email'] ?: $to['email']]; }
+    if (trim($to['customer']) === '') stop(400, 'Add the customer to the job first.');
+    $d = $to + ['lines' => [['desc' => 'Extra work: ' . $d['desc'], 'qty' => 1, 'unit' => '', 'price' => $d['amount']]], 'note' => ''] + $d;
+  }
   $item = setting('qb_item') ?? stop(409, 'Pick the QuickBooks item for quotes in Settings first.');
   if (empty($d['lines']) || trim($d['customer'] ?? '') === '') stop(400, 'The quote needs a customer and at least one line.');
   $k = $what === 'Estimate' ? 'qbId' : 'qbInvoice'; $send = !empty($in['send']);
-  if ($send && !filter_var($d['email'] ?? '', FILTER_VALIDATE_EMAIL)) stop(400, 'Add the customer\'s email to the quote first.');
+  if ($send && !filter_var($d['email'] ?? '', FILTER_VALIDATE_EMAIL)) stop(400, $x ? 'Add the customer\'s email to the job first.' : 'Add the customer\'s email to the quote first.');
   $have = $d[$k] ?? null;
   if (!$have || $what === 'Estimate') {             // an invoice is made once; after that, change it in QuickBooks
     $name = mb_substr(preg_replace('/[:\t\n]/', ' ', trim($d['customer'])), 0, 100);
     $c = qb('query?query=' . rawurlencode("select Id from Customer where DisplayName = '" . str_replace(['\\', "'"], ['\\\\', "\\'"], $name) . "'"))['QueryResponse']['Customer'][0]['Id']
       ?? qb('customer?requestid=' . md5("c$id$name"), ['DisplayName' => $name] + (($d['email'] ?? '') !== '' ? ['PrimaryEmailAddr' => ['Address' => $d['email']]] : []))['Customer']['Id'];
     $b = ['CustomerRef' => ['value' => $c], 'Line' => array_map(fn($l) => ['DetailType' => 'SalesItemLineDetail', 'Amount' => round($l['qty'] * $l['price'], 2), 'Description' => $l['desc'] . ($l['unit'] !== '' ? " ({$l['unit']})" : ''), 'SalesItemLineDetail' => ['ItemRef' => ['value' => $item], 'Qty' => $l['qty'], 'UnitPrice' => $l['price']]], $d['lines'])]
-      + (($d['email'] ?? '') !== '' ? ['BillEmail' => ['Address' => $d['email']]] : []) + (($d['note'] ?? '') !== '' ? ['CustomerMemo' => ['value' => mb_substr($d['note'], 0, 1000)]] : []);
+      + (($d['email'] ?? '') !== '' ? ['BillEmail' => ['Address' => $d['email']]] : []) + ['CustomerMemo' => ['value' => mb_substr('Job: ' . ($j['name'] ?? '') . (($j['address'] ?? '') !== '' ? ', ' . $j['address'] : '') . (($d['note'] ?? '') !== '' ? "\n{$d['note']}" : ''), 0, 1000)],
+        'PrivateNote' => mb_substr('Job: ' . ($j['name'] ?? '') . '. ' . ($x ? 'Extra work' . (($d['okDate'] ?? '') !== '' ? ' approved ' . $d['okDate'] : '') . (($d['how'] ?? '') !== '' ? " by {$d['how']}" : '') : 'Quote ' . ($d['number'] ?? '')) . '. From the job tracker.', 0, 1000)];
     if ($what === 'Invoice' && !empty($d['qbId'])) $b['LinkedTxn'] = [['TxnId' => $d['qbId'], 'TxnType' => 'Estimate']];
     if ($have) $b += ['Id' => $have, 'SyncToken' => qb("estimate/$have")['Estimate']['SyncToken'], 'sparse' => true];
     $have = qb(strtolower($what) . ($have ? '' : '?requestid=' . md5("$what$id")), $b)[$what]['Id'];
-    $d[$k] = $have;
+    $keep[$k] = $have; if ($x) $keep['status'] = 'billed';
   }
-  $save = function () use (&$d, $id) { q("UPDATE docs SET data=? WHERE coll='quotes' AND id=?", [json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $id]); bump(); };
+  $save = function () use (&$keep, $coll, $id) { q('UPDATE docs SET data=? WHERE coll=? AND id=?', [json_encode($keep, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $coll, $id]); bump(); };
   $save();
-  if ($send) { qb(strtolower($what) . "/$have/send?sendTo=" . rawurlencode($d['email']), null, true); $d['qbSent'] = $what . ' emailed ' . date('M j, Y'); if ($what === 'Estimate' && ($d['status'] ?? '') === 'Draft') $d['status'] = 'Sent'; $save(); }
+  if ($send) { qb(strtolower($what) . "/$have/send?sendTo=" . rawurlencode($d['email']), null, true); $keep['qbSent'] = $what . ' emailed ' . date('M j, Y'); if ($what === 'Estimate' && ($d['status'] ?? '') === 'Draft') $keep['status'] = 'Sent'; $save(); }
   return ['ok' => true];
 }
 // One copy a day, kept 14 days here and also sent to Dropbox without sign-ins or keys.
@@ -760,7 +855,8 @@ function run(string $a, array $in): mixed {
     case 'shared':                                 // the customer's page; no sign-in
       $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
       return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
-        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires']];
+        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null];
+    case 'contract': return isset($in['rights']) ? set_contract($in) : (need_admin() ? contract() : []);
     case 'share_answer': return share_answer($in);
     case 'weather': return weather(need_user());
     case 'zip': return set_zip(str($in, 'zip'));
@@ -800,6 +896,12 @@ try {
   $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
   if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if ($a === 'calendar') { $t = feed(is_string($_GET['k'] ?? null) ? $_GET['k'] : ''); header('Content-Type: text/calendar; charset=utf-8'); header('Content-Disposition: inline; filename="jensen-jobs.ics"'); echo $t; exit; }
+    if ($a === 'spdf' || $a === 'pdf') {          // the signed copy: for the customer by their link, for the office by its id
+      $k = $_GET['k'] ?? ''; if (!is_string($k) || !isset(SENT[$k])) stop(404, 'Not found.');
+      if ($a === 'spdf') { $r = need_share($_GET['t'] ?? null); $x = one('SELECT data FROM answers WHERE token=? AND coll=? AND id=?', [$r['token'], $k, $r['d'][$k][(int)($_GET['i'] ?? -1)]['id'] ?? '']); }
+      else { $u = need_user(); $x = one('SELECT data,job_id FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$k, is_string($_GET['id'] ?? null) ? $_GET['id'] : '']); if (!$x || !money($u) || !can_job($u, $x['job_id'])) stop(404, 'There is no signed copy.'); }
+      $x = $x ? json_decode($x['data'], true) : null; if (!$x || !$x['yes']) stop(404, 'There is no signed copy.'); show_pdf($k, $x);
+    }
     $open = in_array($a, ['sfile', 'sthumb', 'sdownload'], true);
     if ($open) {                                   // a file on a customer link
       $r = need_share($_GET['t'] ?? null); $f = $r['d']['files'][(int)($_GET['i'] ?? -1)] ?? stop(404, 'That file was not found.');

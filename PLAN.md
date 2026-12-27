@@ -103,10 +103,18 @@ Settings > Import and export. Every list exports to CSV, and the same columns ca
 
 "Send to customer" in a job makes a private link to the quotes, photos and files that were picked. The owner texts or emails it from his own phone or email, so the app needs no mail or text service. The page needs no sign-in. A link holds a copy of the quote as it was, works for 60 days, shows when it was opened, and can be turned off on the job's Files tab.
 
-The customer types their name to approve or turn down each quote or extra. The server saves the name, the time and a copy of exactly what they saw. It accepts one answer for each item, refuses if the quote or extra was changed after it was sent, and refuses anyone signed in to the app. Approving a quote on a Bid sets the job price and moves it to Scheduled.
+The customer signs with a finger, or uses their typed name, to approve each quote or extra, or turns it down. The server saves the signature, name, time, internet address and a copy of exactly what they saw. It accepts one answer for each item, refuses if the quote or extra was changed after it was sent, and refuses anyone signed in to the app. Approving a quote on a Bid sets the job price and moves it to Scheduled.
+
+A yes makes a PDF: a contract for a quote, a change approval for an extra. The app writes it itself (class Pdf in api.php), always from the saved answer, so it never changes. A copy goes in 02 Contract or 05 Change Orders in Dropbox. Settings > Contracts holds the business address and the owner's rights wording, copied into each link when it is made.
+
+Oregon's three notices are not part of the PDF. The state's form says the lien notice is delivered in person or by mail, so the quote page links to the forms and records the day they were signed.
+
+## Invoices in QuickBooks
+
+One invoice for each approved quote, and one for each approved extra, to the same customer. The job name and address go in the customer memo, and the job, quote number or who approved the extra go in the private note. No tags or Projects are needed. "Check QuickBooks" adds up what was paid on all of a job's invoices.
 
 ## Forecast and calendar link
 
-The forecast is for Toledo, Oregon, from the National Weather Service. It is free, needs no key, and is kept 3 hours. If it cannot be reached, nothing else is affected.
+Each open job gets the forecast at its own address. The Census Bureau finds the address, and if it cannot, the ZIP in it is used, then the default ZIP from Settings. Forecasts are from the National Weather Service. All of it is free and needs no key. Forecasts are kept 3 hours. If it cannot be reached, nothing else is affected.
 
 The calendar link is made in Settings by each person and shows only the projects they can see, with no prices. It is one way: change things here, not in Google. Google decides how often it checks.

@@ -120,7 +120,7 @@ export async function connect(app) {
 
   // The forecast, kept for when there is no signal.
   let wx = store.get('jt-wx') || { days: {} };
-  let wxTries = 0;
+  let terms = null, wxTries = 0;
   const loadWx = async () => { if (document.hidden) return; try { wx = await call('weather'); store.set('jt-wx', wx); draw(); if (wx.more && ++wxTries < 12) setTimeout(loadWx, 4000); else wxTries = 0; } catch { } };
   setTimeout(loadWx, 500); setInterval(loadWx, 3600000);
 
@@ -224,7 +224,12 @@ export async function connect(app) {
       ${link1('dropbox', 'Dropbox', box.on, 'Documents and photos need this.', box.root ? `Project folders are in ${esc(box.root)}.` : '', box.on ? b('dropOff', 'Disconnect', 'link') : b('dropbox', 'Connect Dropbox', 'go'))}
       ${link1('claude', 'Claude', links.claude, 'Reads receipts and truck tickets, and measures from photos. Add an API key from platform.claude.com.', `${links.today} of 40 photo checks used today.`, b('claudeKey', links.claude ? 'Change key' : 'Add key', links.claude ? 'link' : 'go'))}
       ${link1('quickbooks', 'QuickBooks', links.qb, 'Sends quotes and invoices. It needs a QuickBooks developer app first.', links.item ? '' : 'Pick an item below to finish.', links.qb ? b('qbOff', 'Disconnect', 'link') : b('qbKeys', 'Connect QuickBooks', 'go'), links.qb && links.items.length ? `<label>Item to use on quote lines<select id="qbitem"><option value="">Pick one</option>${links.items.map(i => `<option value="${esc(i.id)}"${i.id === links.item ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>` : '')}
-    </div></section>`;
+    </div></section><section class="card"><h2>How to use QuickBooks with this</h2><ol class="how">
+      <li><b>Quote.</b> Send it from here and let the customer sign here. A QuickBooks estimate is the same thing, so you can skip it.</li>
+      <li><b>Invoice.</b> This is the bill. When it is time to be paid, open the quote and tap Make the invoice. One quote makes one invoice.</li>
+      <li><b>Extras.</b> Each approved extra gets its own small invoice. Tap Make the invoice beside it on the job's Money page.</li>
+      <li><b>Payments.</b> Record each payment on its invoice in QuickBooks, deposits too. Then tap Check QuickBooks on the job, and the money shows up here.</li></ol>
+      <p class="soft small" style="margin-top:12px">Every invoice carries the job name, so you can find it by searching QuickBooks for the job. You do not need tags or QuickBooks Projects. Costs and profit for each job stay here.</p></section>`;
   }
   // For the Settings tiles: a colour and a few words for each connection.
   function status() {
@@ -286,13 +291,14 @@ export async function connect(app) {
   const invite = async id => { try { link = back + '#invite-' + (await call('invite', { id })).token; app.open('link'); } catch (x) { toast(x.message); } };
   FORMS.upload = job => ({ title: 'Add documents', fields: [fld('type', 'Kind of document', 'select', 'photos', { opts: types().filter(t => t[0] !== 'other') }), fld('files', '', 'html', '<label>Files<input type="file" id="f-files" multiple></label>')],
     async save(v) { const l = [...$('#f-files').files]; if (!l.length) throw new app.Bad('Pick at least one file.'); setTimeout(() => send(job, v.type, l)); } });
-  const qbDo = (what, send) => async (id, b) => {
-    if (send && !b.dataset.sure) { const q = D.quotes.find(x => x.id === id); b.dataset.sure = 1; b.textContent = `Email it to ${q?.email || 'the customer'}?`; return; }
-    b.disabled = true; try { await call('qb_quote', { id, what, send }); await refresh(); toast(send ? 'Emailed from QuickBooks' : 'Saved in QuickBooks'); draw(); } catch (x) { b.disabled = false; toast(x.message); }
+  const qbDo = (what, send, kind = 'quotes') => async (id, b) => {
+    const x = kind === 'extras' && D.extras.find(e => e.id === id);
+    if (send && !b.dataset.sure) { const q = x ? D.jobs.find(j => j.id === x.jobId) : D.quotes.find(q => q.id === id); b.dataset.sure = 1; b.textContent = `Email it to ${q?.email || 'the customer'}?`; return; }
+    b.disabled = true; try { await call('qb_quote', { id, what, send, kind }); await refresh(); toast(send ? 'Emailed from QuickBooks' : what === 'Invoice' ? 'The invoice is in QuickBooks' : 'Saved in QuickBooks', null, 'chime'); draw(); } catch (x) { b.disabled = false; toast(x.message, null, 'bonk'); }
   };
   const acts = {
     async dropbox(id, b) { b.disabled = true; try { location.href = (await call('dropbox_start', { back })).url; } catch (x) { b.disabled = false; toast(x.message); } },
-    qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true),
+    qbEst: qbDo('Estimate'), qbEstSend: qbDo('Estimate', true), qbInv: qbDo('Invoice'), qbInvSend: qbDo('Invoice', true), xInv: qbDo('Invoice', false, 'extras'), xInvSend: qbDo('Invoice', true, 'extras'),
     async qbOff(id, b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Disconnect QuickBooks?'; return; } try { await call('qb_off'); loadLinks(); } catch (x) { toast(x.message); } },
     async signOut(id, b) { if ((queue.length || held) && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Entries are still waiting to send. Sign out and lose them?'; return; } try { await call('logout'); } catch (x) { if (x.code === 'unavailable') { toast(x.message); return; } } store.clear(); try { await box1('readwrite', s => s.clear()); } catch { } location.replace('./'); location.reload(); },
     async alertTest(id, b) { b.disabled = true; try { toast('Sent to ' + (await call('notify_test')).to, null, 'chime'); } catch (x) { toast(x.message, null, 'bonk'); } b.disabled = false; },
@@ -319,5 +325,5 @@ export async function connect(app) {
   };
   const dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
   const attach = async (job, type, f, say) => { const g = await shrink(f, type); try { const id = await one(job, type, g, say); setTimeout(() => load(job)); return id; } catch (x) { if (x.code !== 'unavailable') throw x; return hold1(job, type, g); } };
-  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: job => (job && wx.points?.[wx.jobs?.[job]]) || wx.days || {}, wxAt: job => !!wx.jobs?.[job], place: () => wx, saveZip: async z => { const r = await call('zip', { zip: z }); wx.zip = r.zip; wx.place = r.place; loadWx(); return r; }, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
+  return { db, dl, me, docs, conns: outside, status, calCard, alertCard, wx: job => (job && wx.points?.[wx.jobs?.[job]]) || wx.days || {}, wxAt: job => !!wx.jobs?.[job], place: () => wx, contract: () => terms, loadContract: async () => { terms = await call('contract'); draw(); }, saveContract: async v => { terms = await call('contract', v); draw(); }, saveZip: async z => { const r = await call('zip', { zip: z }); wx.zip = r.zip; wx.place = r.place; loadWx(); return r; }, admin, acts, attach, readPhoto, reads: () => st.claude && st.dropbox, sizes: () => st.claude && me.money, sizePhoto: async (f, known) => call('read_photo&what=size&known=' + encodeURIComponent(known), await small(f, 2000)), dropbox: () => st.dropbox, qb: () => st.quickbooks };
 }
