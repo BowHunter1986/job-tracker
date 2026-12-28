@@ -285,7 +285,20 @@ export async function connect(app) {
         const j = D.jobs.find(x => x.id === job) || {}, r = await call('share_make', { job, quotes, extras, files, drawings });
         const what = [quotes.length && (quotes.length > 1 ? 'your quotes' : 'your quote'), extras.length && 'the extra work', drawings.length && (drawings.length > 1 ? 'the drawings' : 'the drawing'), files.length && (files.length > 1 ? 'some files' : 'a file')].filter(Boolean), last = what.pop(), list = (what.length ? what.join(', ') + ' and ' : '') + last;
         share = { phone: j.phone || '', email: mailOf(j, job), msg: `${hi(j)}. Here ${what.length || quotes.length > 1 || last === 'some files' || last === 'the drawings' ? 'are' : 'is'} ${list} for ${j.name}.${quotes.length || extras.length ? ' You can approve on the page.' : ''} Open it here: ${url(r.token)}` };
+        for (const q of D.quotes.filter(q => quotes.includes(q.id) && q.status === 'Draft')) await app.put('quotes', q.id, { status: 'Sent' }, 1);
         loadSent(job); setTimeout(() => app.open('sendTo'));
+      } };
+  };
+  // A bill: what the job comes to, what was paid and what is due now, on the same kind of link as a quote.
+  FORMS.bill = job => {
+    const j = D.jobs.find(x => x.id === job); if (!j) return; const due = Math.round(app.sums(j).due * 100) / 100, $$ = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 });
+    if (!(due > 0)) return { title: 'Send a bill', info: 1, fields: [fld('h', '', 'html', '<p>Nothing is owed on this job. Check its price under Edit.</p>')] };
+    const what = j.status === 'Finished' ? 'Final payment' : j.status === 'Scheduled' ? 'Deposit' : 'Progress payment';
+    return { title: 'Send a bill', saveText: 'Next', fields: [fld('what', 'What it is for', 'select', what, { opts: ['Deposit', 'Progress payment', 'Final payment'].map(x => [x, x]) }), fld('amount', 'Amount due now', 'num', what === 'Final payment' ? due : '', { half: 1 }), fld('by', 'Due by', 'date', '', { half: 1 }), fld('n', '', 'html', `<p class="soft small">${$$(due)} is still owed. The bill lists the price, approved extras and payments so far.${st.quickbooks ? ' If you already emailed a QuickBooks invoice for this, do not send both.' : ''}</p>`), fld('note', 'Note', 'text', '')],
+      async save(v) {
+        const amount = app.numv(v.amount, 'the amount due now', 1), r = await call('share_make', { job, bill: { what: v.what, amount, by: v.by, note: v.note.trim() } });
+        const db = app.put; await db('jobs', job, { billed: app.today() }, 1); if (!st.quickbooks) for (const x of D.extras.filter(x => x.jobId === job && x.status === 'approved')) await db('extras', x.id, { status: 'billed' }, 1);
+        share = { phone: j.phone || '', email: mailOf(j, job), msg: `${hi(j)}. Here is the bill for ${j.name}. ${v.what}: ${$$(amount)}. See it here: ${url(r.token)}` }; loadSent(job); setTimeout(() => app.open('sendTo'));
       } };
   };
   FORMS.sendTo = () => share && ({ title: 'Send it', copy: 1, fields: [fld('msg', 'Message', 'area', share.msg), fld('phone', 'Phone', 'tel', share.phone, { half: 1 }), fld('email', 'Email', 'text', share.email, { half: 1 }),

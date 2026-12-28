@@ -113,6 +113,8 @@ Work on a home (every quote, unless it is marked Not work on a home) carries the
 
 Oregon's three notices are not part of the PDF. The state's form says the lien notice is delivered in person or by mail, so the quote page links to the forms and records the day they were signed.
 
+A bill goes on the same kind of link. `bill_of()` in api.php adds it up from the saved price, approved extras and payments, and refuses to ask for more than is owed. Sending one sets `billed` on the job and, without QuickBooks, marks approved extras billed. It takes no payment.
+
 ## Proposal drawings and AI photos
 
 `drawing.js` turns one saved list of shapes into the picture, the PDF and the DXF, for the app and the customer's page. `draw()` in api.php has Claude turn a description into those shapes. Claude cannot make pictures, so `slab_photo()` sends the site photo, an outline of the four dots and the description to OpenAI's image edit API, 30 a day at most. The setting `img_model` picks another model.

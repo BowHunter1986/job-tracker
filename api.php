@@ -10,7 +10,7 @@ const OPEN_TYPES = ['plans', 'photos'];          // what people without money ac
 const MAX_FILE = 524288000;                      // 500 MB
 const MAX_CHUNK = 5242880;
 const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines, f = list of file ids, h = time of day
-  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's'],
+  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's'],
   'people' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n'],
   'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b'],
@@ -404,8 +404,9 @@ function cancel_text(array $a): string {
   $d = date('F j, Y', $a['at']); $by = date('F j, Y', strtotime($a['until'])); $co = 'Jensen Custom Construction LLC'; $ad = $a['contract']['address'] ?: 'Toledo, Oregon';
   return "(1) $d\nYou, the buyer, may cancel this agreement without any penalty, cancellation fee or other financial obligation by mailing or delivering a notice to the seller within THREE BUSINESS DAYS from the above date.\n(2) If you cancel:\n(a) Any property you traded in, any payments you made under the sales contract and any checks or notes you signed will be returned within 10 business days following receipt by the seller of your notice of cancellation. Any security interest that arises from the transaction will be canceled.\n(b) You may either make available to the seller at your residence, in substantially as good condition as when received, any goods delivered to you under the sales contract or you may comply with the seller's instructions regarding the return shipment of the goods at the seller's expense and risk.\n(c) If you make the goods available to the seller at your residence and the seller does not pick up the goods within 20 days of the date of your notice of cancellation, you may keep or discard the goods without further obligation.\n(d) If you do not make the goods available to the seller, or if you agree to return the goods to the seller and you do not return the goods, you must perform all of your obligations under the sales contract.\n(3) To cancel this transaction, mail or deliver a signed and dated copy of this notice or other written expression of your intention to cancel, or send a telegram, to $co at $ad not later than 12 midnight on $by, the third business day after you signed the written agreement or offer to purchase.";
 }
-function contract(): array { $c = json_decode((string)setting('contract'), true) ?: []; return ['address' => $c['address'] ?? '', 'rights' => $c['rights'] ?? RIGHTS, 'clauses' => $c['clauses'] ?? CLAUSES]; }
-function set_contract(array $in): array { need_admin(); $c = ['address' => preg_replace('/\s+/u', ' ', str($in, 'address')), 'rights' => str($in, 'rights', 6000) ?: RIGHTS, 'clauses' => str($in, 'clauses', 12000) ?: CLAUSES]; put('contract', json_encode($c, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); return $c; }
+const PAY = 'Make checks out to Jensen Custom Construction LLC. Questions? Call 541-619-4258.';
+function contract(): array { $c = json_decode((string)setting('contract'), true) ?: []; return ['address' => $c['address'] ?? '', 'rights' => $c['rights'] ?? RIGHTS, 'clauses' => $c['clauses'] ?? CLAUSES, 'pay' => $c['pay'] ?? PAY]; }
+function set_contract(array $in): array { need_admin(); $c = ['address' => preg_replace('/\s+/u', ' ', str($in, 'address')), 'rights' => str($in, 'rights', 6000) ?: RIGHTS, 'clauses' => str($in, 'clauses', 12000) ?: CLAUSES, 'pay' => str($in, 'pay', 600) ?: PAY]; put('contract', json_encode($c, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); return $c; }
 function signed_name(string $kind, array $a): string { return safe_name(($kind === 'quotes' ? 'Quote ' . ($a['seen']['number'] ?? '') : 'Extra ' . mb_substr($a['seen']['desc'] ?? '', 0, 40)) . " signed by {$a['name']} " . date('Y-m-d', $a['at'])) . '.pdf'; }
 function signed_pdf(string $kind, array $a): string {
   $q = $kind === 'quotes'; $s = $a['seen']; $usd = fn($n) => ($n < 0 ? '-$' : '$') . number_format(abs($n), 2); $day = fn($d) => ($t = strtotime((string)$d)) ? date('F j, Y', $t) : '';
@@ -566,12 +567,26 @@ function feed(string $t): string {
   foreach ($out as $l) { $first = true; while (strlen($l) > ($first ? 74 : 73)) { $c = mb_strcut($l, 0, $first ? 74 : 73, 'UTF-8'); $txt .= ($first ? '' : ' ') . "$c\r\n"; $l = substr($l, strlen($c)); $first = false; } $txt .= ($first ? '' : ' ') . "$l\r\n"; }
   return $txt;
 }
+// What a job comes to, what was paid and what this bill asks for. Added up here, from what is saved.
+function bill_of(string $job, array $j, array $b): array {
+  $lines = []; $total = 0; $got = []; $paid = 0; $price = (float)($j['price'] ?? 0); $q = null;
+  foreach (q("SELECT data FROM docs WHERE coll='quotes' AND job_id=?", [$job])->fetchAll() as $r) { $x = json_decode($r['data'], true); if (($x['status'] ?? '') === 'Accepted') $q = $x; }
+  if ($price) { $lines[] = [$q ? trim(($q['title'] ?? '') . ', quote ' . $q['number'], ', ') : $j['name'], $price]; $total += $price; }
+  foreach (q("SELECT data FROM docs WHERE coll='extras' AND job_id=? ORDER BY at", [$job])->fetchAll() as $r) { $x = json_decode($r['data'], true); if (in_array($x['status'] ?? '', ['approved', 'billed'], true)) { $lines[] = ['Extra work: ' . $x['desc'], (float)$x['amount']]; $total += (float)$x['amount']; } }
+  if ((float)($j['paid'] ?? 0)) { $got[] = ['', 'Paid earlier', (float)$j['paid']]; $paid += (float)$j['paid']; }
+  foreach (q("SELECT data FROM docs WHERE coll='payments' AND job_id=?", [$job])->fetchAll() as $r) { $x = json_decode($r['data'], true); $got[] = [$x['date'] ?? '', $x['how'] ?? 'Payment', (float)$x['amount']]; $paid += (float)$x['amount']; }
+  usort($got, fn($a, $b) => strcmp($a[0], $b[0])); $owed = round($total - $paid, 2); $ask = $b['amount'] ?? null;
+  if (!is_int($ask) && !is_float($ask) || $ask <= 0) stop(400, 'Enter the amount to ask for.'); if ($ask > $owed + .005) stop(400, 'That is more than the $' . number_format($owed, 2) . ' still owed.');
+  $what = in_array($b['what'] ?? '', ['Deposit', 'Progress payment', 'Final payment'], true) ? $b['what'] : 'Payment';
+  return ['what' => $what, 'date' => date('Y-m-d'), 'by' => preg_match('/^\d{4}-\d\d-\d\d$/', $b['by'] ?? '') ? $b['by'] : '', 'customer' => $j['client'] ?? '', 'note' => str($b, 'note', 1000), 'pay' => contract()['pay'], 'lines' => $lines, 'total' => $total, 'got' => $got, 'paid' => $paid, 'owed' => $owed, 'ask' => round($ask, 2)];
+}
 function share_make(array $u, array $in): array {
   $job = str($in, 'job'); $j = need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
   $ids = fn($k) => is_array($in[$k] ?? null) ? array_values(array_unique(array_filter($in[$k], 'is_string'))) : []; $fs = $ids('files'); $qs = $ids('quotes'); $xs = $ids('extras');
   $ds = $ids('drawings');
-  if (!$fs && !$qs && !$xs && !$ds || count($ds) > 10 || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
-  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []);
+  $bill = is_array($in['bill'] ?? null) ? bill_of($job, $j, $in['bill']) : null;
+  if (!$fs && !$qs && !$xs && !$ds && !$bill || count($ds) > 10 || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
+  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []) + ($bill ? ['bill' => $bill] : []);
   foreach ($ds as $id) { $x = json_decode(one("SELECT data FROM docs WHERE coll='drawings' AND id=? AND job_id=?", [$id, $job])['data'] ?? 'null', true) ?? stop(404, 'That drawing was not found.'); $d['drawings'][] = ['title' => $x['title'] ?? '', 'date' => $x['date'] ?? '', 'spec' => $x['spec'] ?? '', 'client' => $j['client'] ?? '']; }
   foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
   foreach (['quotes' => $qs, 'extras' => $xs] as $k => $l) foreach ($l as $id) {   // a copy, so later edits do not change what the customer was sent
@@ -931,7 +946,7 @@ function run(string $a, array $in): mixed {
       $u = need_user(); $job = str($in, 'job'); need_job($u, $job); if (!money($u)) stop(403, 'You do not have access to that.');
       return array_map(function ($r) {
         $d = json_decode($r['data'], true); $n = count($d['files']);
-        return ['id' => $r['token'], 'what' => implode(', ', [...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...array_map(fn($x) => 'Extra: ' . mb_substr($x['desc'], 0, 60), $d['extras'] ?? []), ...array_map(fn($x) => 'Drawing: ' . mb_substr($x['title'], 0, 60), $d['drawings'] ?? []), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened'],
+        return ['id' => $r['token'], 'what' => implode(', ', [...(isset($d['bill']) ? ['Bill for $' . number_format($d['bill']['ask'], 2)] : []), ...array_map(fn($x) => 'Quote ' . $x['number'], $d['quotes']), ...array_map(fn($x) => 'Extra: ' . mb_substr($x['desc'], 0, 60), $d['extras'] ?? []), ...array_map(fn($x) => 'Drawing: ' . mb_substr($x['title'], 0, 60), $d['drawings'] ?? []), ...($n ? [$n === 1 ? $d['files'][0]['name'] : "$n files"] : [])]), 'at' => $r['at'], 'expires' => $r['expires'], 'opened' => $r['opened'],
           'answers' => array_map(function ($a) { $x = json_decode($a['data'], true); return ['what' => $a['coll'] === 'quotes' ? 'Quote ' . $x['seen']['number'] : 'Extra', 'yes' => $x['yes'], 'name' => $x['name'], 'at' => $x['at'], 'total' => $x['total']]; }, q('SELECT coll,data FROM answers WHERE token=? ORDER BY at', [$r['token']])->fetchAll())];
       }, q('SELECT * FROM shares WHERE job_id=? AND expires>? ORDER BY at DESC', [$job, time()])->fetchAll());
     case 'share_off':
@@ -940,7 +955,7 @@ function run(string $a, array $in): mixed {
     case 'shared':                                 // the customer's page; no sign-in
       $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
       return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
-        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null, 'drawings' => $r['d']['drawings'] ?? []];
+        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null, 'drawings' => $r['d']['drawings'] ?? [], 'bill' => $r['d']['bill'] ?? null];
     case 'contract': return isset($in['rights']) ? set_contract($in) : (need_admin() ? contract() : []);
     case 'share_answer': return share_answer($in);
     case 'weather': return weather(need_user());
