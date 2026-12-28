@@ -18,6 +18,7 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'equip' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'checks' => ['jobId' => 's', 'list' => 's', 'text' => 's', 'done' => 'b', 'doneBy' => 's', 'doneDate' => 's', 'order' => 'n'],
   'permits' => ['jobId' => 's', 'kind' => 's', 'number' => 's', 'agency' => 's', 'status' => 's', 'applied' => 's', 'expires' => 's', 'inspect' => 's', 'inspectTime' => 'h', 'note' => 's', 'fileId' => 's'],
+  'inspections' => ['jobId' => 's', 'permitId' => 's', 'what' => 's', 'date' => 's', 'time' => 'h', 'result' => 's', 'note' => 's'],   // a permit can have any number
   'costs' => ['jobId' => 's', 'amount' => 'n', 'date' => 's', 'cat' => 's', 'vendor' => 's', 'note' => 's', 'billIn' => 'b', 'fileId' => 's'],
   'extras' => ['jobId' => 's', 'desc' => 's', 'amount' => 'n', 'date' => 's', 'status' => 's', 'how' => 's', 'okDate' => 's'],
   'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's', 'notices' => 's'],
@@ -146,6 +147,11 @@ function hide(string $coll, array $d): array {   // for people without money acc
   if ($coll === 'jobs') unset($d['price'], $d['paid'], $d['est'], $d['notes']); else unset($d['rate'], $d['bill'], $d['cost']);
   return $d;
 }
+// Permits used to hold one inspection date. It becomes an inspection of its own, also when an older copy of the page sends one.
+function split_inspection(string $id, array $d, string $by): array {
+  if (preg_match('/^\d{4}-\d\d-\d\d$/', $d['inspect'] ?? '')) q('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET data=excluded.data,at=excluded.at', ['inspections', 'i-' . substr($id, 0, 58), $d['jobId'], json_encode(['jobId' => $d['jobId'], 'permitId' => $id, 'what' => $d['kind'] ?? 'Inspection', 'date' => $d['inspect'], 'time' => $d['inspectTime'] ?? '', 'result' => ($d['status'] ?? '') === 'Passed final' ? 'Passed' : '', 'note' => ''], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $by, time()]);
+  $d['inspect'] = $d['inspectTime'] = ''; return $d;
+}
 function write(array $u, array $in): void {
   $coll = str($in, 'coll'); $id = str($in, 'id', 60); $op = str($in, 'op');
   if (!isset(SCHEMA[$coll]) || !preg_match('/^[\w-]{1,60}$/', $id) || !in_array($op, ['set', 'update', 'delete'], true)) stop(400, 'That could not be saved.');
@@ -177,7 +183,8 @@ function write(array $u, array $in): void {
     elseif (!one("SELECT 1 FROM docs WHERE coll='jobs' AND id=?", [$new['jobId'] ?? ''])) stop(400, 'Pick a job.');
     foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
     if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1, 'until' => 1]);   // deleting, then Undo, keeps the approval
-    if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
+    if ($coll === 'inspections') { if (trim($new['what'] ?? '') === '') stop(400, 'Say what is being inspected.'); if (!in_array($new['result'] ?? '', ['', 'Passed', 'Failed', 'Canceled'], true)) stop(400, 'Pick how it went.'); }
+    if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments', 'inspections'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
     if ($coll === 'logs') { if (trim(($new['work'] ?? '') . ($new['problems'] ?? '')) === '' && empty($new['files'])) stop(400, 'Say what got done, or add a photo.'); $new['by'] = $old['by'] ?? $u['name']; }
     if ($coll === 'pours') { if (trim($new['what'] ?? '') === '') stop(400, 'Enter what is being poured.'); if (($new['ordered'] ?? null) !== null && !($new['ordered'] > 0 && $new['ordered'] <= 5000)) stop(400, 'Check the yards.'); }
     if ($coll === 'tickets') {
@@ -200,6 +207,7 @@ function write(array $u, array $in): void {
         else { $p = json_decode($p['data'], true); $new['rate'] = $p['rate'] ?? null; $new['bill'] = $p['bill'] ?? null; $new['name'] = $p['name']; }
       }
     }
+    if ($coll === 'permits') $new = split_inspection($id, $new, $u['id']);
     q('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET job_id=excluded.job_id,data=excluded.data,by_user=excluded.by_user,at=excluded.at',
       [$coll, $id, $coll === 'jobs' ? $id : ($new['jobId'] ?? null), json_encode($new, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $coll === 'logs' && $row ? $row['by_user'] : $u['id'], time()]);
     if ($coll === 'jobs' && !$old && !empty($in['data']['starter']) && ($t = one("SELECT data FROM docs WHERE coll='types' AND id=?", [$new['typeId'] ?? '']))) {   // a new job starts with its kind's checklist
@@ -535,8 +543,8 @@ function feed_off(string $uid): void { foreach (q("SELECT k FROM settings WHERE 
 function feed(string $t): string {
   $u = preg_match('/^[0-9a-f]{40}$/', $t) ? one('SELECT * FROM users WHERE active=1 AND id=?', [setting('ics:' . hash('sha256', $t)) ?? '']) : null;
   if (!$u) stop(404, 'This calendar link was turned off.');
-  $docs = array_fill_keys(['jobs', 'pours', 'permits', 'events'], []); $mine = $u['admin'] ? null : my_jobs($u);
-  foreach (q("SELECT coll,id,job_id,data FROM docs WHERE coll IN ('jobs','pours','permits','events')") as $r) if ($mine === null || in_array($r['job_id'], $mine, true)) $docs[$r['coll']][$r['id']] = json_decode($r['data'], true);
+  $docs = array_fill_keys(['jobs', 'pours', 'inspections', 'events'], []); $mine = $u['admin'] ? null : my_jobs($u);
+  foreach (q("SELECT coll,id,job_id,data FROM docs WHERE coll IN ('jobs','pours','inspections','events')") as $r) if ($mine === null || in_array($r['job_id'], $mine, true)) $docs[$r['coll']][$r['id']] = json_decode($r['data'], true);
   $e = fn($s) => str_replace(['\\', ';', ',', "\r\n", "\n", "\r"], ['\\\\', '\;', '\,', '\n', '\n', '\n'], (string)$s);
   $out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jensen Custom Construction//Job tracker//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Jensen jobs', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H']; $stamp = gmdate('Ymd\THis\Z');
   $add = function (string $id, string $day, ?string $time, string $title, string $job, string $note = '', ?string $end = null) use (&$out, $docs, $e, $stamp) {
@@ -552,7 +560,7 @@ function feed(string $t): string {
     $add("pour-$i", $p['date'], $p['time'] ?? '', 'Pour: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', empty($p['pump']) ? '' : 'Pump: ' . $p['pump'], $p['note'] ?? ''])));
     if (!empty($p['pumpTime'])) $add("pump-$i", $p['date'], $p['pumpTime'], 'Pump: ' . (($p['pump'] ?? '') ?: $p['what']) . ', ' . $n($p['jobId']), $p['jobId']);
   }
-  foreach ($docs['permits'] as $i => $p) if (!empty($p['inspect']) && ($p['status'] ?? '') !== 'Passed final') $add("permit-$i", $p['inspect'], $p['inspectTime'] ?? null, 'Inspection: ' . $p['kind'] . ', ' . $n($p['jobId']), $p['jobId'], $p['agency'] ?? '');
+  foreach ($docs['inspections'] as $i => $p) if (($p['result'] ?? '') !== 'Canceled') $add("inspection-$i", $p['date'] ?? '', $p['time'] ?? null, 'Inspection: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], trim(($p['result'] ?? '') . "\n" . ($p['note'] ?? '')));
   foreach ($docs['events'] as $i => $p) $add("event-$i", $p['date'], $p['time'] ?? '', $p['title'] . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? '');
   $out[] = 'END:VCALENDAR'; $txt = '';
   foreach ($out as $l) { $first = true; while (strlen($l) > ($first ? 74 : 73)) { $c = mb_strcut($l, 0, $first ? 74 : 73, 'UTF-8'); $txt .= ($first ? '' : ' ') . "$c\r\n"; $l = substr($l, strlen($c)); $first = false; } $txt .= ($first ? '' : ' ') . "$l\r\n"; }
@@ -844,6 +852,10 @@ function run(string $a, array $in): mixed {
 
     case 'pull':
       $u = need_user();
+      if (!setting('split_inspections')) {         // once, for permits entered before a permit could have several
+        db()->exec('BEGIN IMMEDIATE');
+        try { if (!setting('split_inspections')) { foreach (q("SELECT id,data,by_user FROM docs WHERE coll='permits'")->fetchAll() as $r) { $d = json_decode($r['data'], true); if (!empty($d['inspect'])) q("UPDATE docs SET data=? WHERE coll='permits' AND id=?", [json_encode(split_inspection((string)$r['id'], $d, (string)$r['by_user']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $r['id']]); } put('split_inspections', '1'); bump(); } db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+      }
       if (!setting('seed_types')) { $n = 0; foreach (START_TYPES as $k => [$name, $steps]) q('INSERT OR IGNORE INTO docs VALUES(?,?,NULL,?,?,?)', ['types', $k, json_encode(['name' => $name, 'steps' => implode("\n", $steps), 'order' => ++$n]), $u['id'], time()]); put('seed_types', '1'); bump(); }
       $rev = setting('rev') ?? '0';
       try { backup(); } catch (Throwable $e) { error_log('job tracker: backup: ' . $e->getMessage()); }

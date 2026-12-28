@@ -126,3 +126,5 @@ One invoice for each approved quote, and one for each approved extra, to the sam
 Each open job gets the forecast at its own address. The Census Bureau finds the address, and if it cannot, the ZIP in it is used, then the default ZIP from Settings. Forecasts are from the National Weather Service. All of it is free and needs no key. Forecasts are kept 3 hours. If it cannot be reached, nothing else is affected.
 
 The calendar link is made in Settings by each person and shows only the projects they can see, with no prices. It is one way: change things here, not in Google. Google decides how often it checks.
+
+Inspections are their own list, so a permit can have any number. The old `inspect` date on a permit is turned into one by `split_inspection()`, once for old permits and whenever an older copy of the page sends it.
