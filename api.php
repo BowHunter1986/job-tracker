@@ -860,25 +860,49 @@ function backup(): void {
   if (setting('backup') === date('Y-m-d')) return;
   put('backup', date('Y-m-d'));
   if (setting('qb_refresh') && (int)setting('qb_exp') < time() - 7 * 86400) try { qb_fresh(); } catch (Throwable $e) { error_log('job tracker: ' . $e->getMessage()); }   // unused for 100 days, the connection would end
-  $dir = priv() . '/backups'; @mkdir($dir, 0700, true); $f = $dir . '/' . date('Y-m-d') . '.sqlite'; @unlink($f);
-  db()->exec('VACUUM INTO ' . db()->quote($f)); chmod($f, 0600);
-  $b = new PDO("sqlite:$f"); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'img_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%'; UPDATE users SET hash=NULL; VACUUM"); $b = null;
-  foreach (array_slice(array_reverse(glob("$dir/*.sqlite")), 14) as $x) unlink($x);
-  if (setting('dbx_refresh')) dbx('files/upload', ['path' => root() . '/_Job Tracker Backups/' . basename($f), 'mode' => 'overwrite', 'mute' => true], (string)file_get_contents($f), true);
+  snapshot();
 }
+// A copy of everything except sign-ins, passwords and keys. Fourteen days are kept here.
+function snapshot(): string {
+  $dir = priv() . '/backups'; @mkdir($dir, 0700, true); $f = $dir . '/' . date('Y-m-d') . '.sqlite'; $t = "$dir/" . bin2hex(random_bytes(6)) . '.tmp';
+  try {
+    db()->exec('VACUUM INTO ' . db()->quote($t)); chmod($t, 0600);
+    $b = new PDO("sqlite:$t", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $b->exec("DELETE FROM sessions; DELETE FROM invites; DELETE FROM fails; DELETE FROM uploads; DELETE FROM settings WHERE k LIKE 'dbx_%' OR k LIKE 'ai_%' OR k LIKE 'img_%' OR k LIKE 'qb_%' OR k LIKE 'ics:%' OR k LIKE 'copy_%'; UPDATE users SET hash=NULL; VACUUM");
+    if ($b->query('PRAGMA integrity_check')->fetchColumn() !== 'ok') throw new Exception('the copy is damaged'); $b = null;
+    rename($t, $f);
+  } finally { @unlink($t); }
+  foreach (array_slice(array_reverse(glob("$dir/*.sqlite")), 14) as $x) unlink($x);
+  return $f;
+}
+// Sends today's copy to Dropbox when something changed: every 3 hours while the app is in use, and once each night.
+// Dropbox keeps one file for each day. A copy that fails is tried again, and the owner is told.
+function offsite(bool $now = false): void {
+  if (!setting('dbx_refresh')) return;
+  $rev = setting('rev') ?? '0'; $bad = setting('copy_err') !== null;
+  if (!$now && ((setting('copy_rev') === $rev && !$bad) || time() - (int)setting('copy_try') < ($bad || (int)date('G') < 4 ? 900 : 10800))) return;
+  put('copy_try', (string)time());
+  try {
+    $f = snapshot(); $m = dbx('files/upload', ['path' => root() . '/_Job Tracker Backups/' . basename($f), 'mode' => 'overwrite', 'mute' => true], (string)file_get_contents($f), true);
+    if (is_string($m)) throw new Exception(str_contains($m, 'insufficient_space') ? 'Dropbox is full.' : 'Dropbox could not save the copy.');
+    if (($m['size'] ?? -1) !== filesize($f)) throw new Exception('Dropbox saved only part of the copy.');
+    put('copy_at', (string)time()); put('copy_rev', $rev); put('copy_err', null);
+  } catch (Throwable $e) { error_log('job tracker: backup copy: ' . $e->getMessage()); put('copy_err', $e instanceof Stop || $e::class === 'Exception' ? $e->getMessage() : 'The copy could not be made.'); }
+}
+function copy_state(): array { return ['at' => (int)setting('copy_at'), 'error' => setting('copy_err')]; }
 
 // ---------- requests
 function run(string $a, array $in): mixed {
   switch ($a) {
     case 'state':
       $u = me();
-      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users')] + ($u ? ['feed' => (bool)one("SELECT 1 FROM settings WHERE k LIKE 'ics:%' AND v=?", [$u['id']]), 'dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'openai' => (bool)setting('img_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] : []);
+      return ['user' => $u ? pub($u) : null, 'setup' => !one('SELECT 1 FROM users WHERE hash IS NOT NULL')] + ($u ? ['feed' => (bool)one("SELECT 1 FROM settings WHERE k LIKE 'ics:%' AND v=?", [$u['id']]), 'dropbox' => (bool)setting('dbx_refresh'), 'claude' => (bool)setting('ai_key'), 'openai' => (bool)setting('img_key'), 'quickbooks' => setting('qb_refresh') && setting('qb_item')] + ($u['admin'] && setting('dbx_refresh') && setting('copy_err') !== null && time() - (int)setting('copy_at') > 2 * 86400 ? ['copyBad' => setting('copy_err')] : []) : []);
     case 'setup':                                  // first owner only, with the one-time code from the private folder
       $ip = 'setup'; limit([$ip => 10]);
       $code = trim((string)@file_get_contents(priv() . '/setup-code.txt'));
-      if (one('SELECT 1 FROM users') || strlen($code) < 20 || !hash_equals($code, str($in, 'code'))) { q('INSERT INTO fails VALUES(?,?)', [$ip, time()]); stop(403, 'This setup link does not work.'); }
-      $id = rid(); $name = str($in, 'name') ?: stop(400, 'Enter your name.');
-      q('INSERT INTO users VALUES(?,?,?,?,1,1,1)', [$id, email($in), $name, check_pw(is_string($in['password'] ?? null) ? $in['password'] : '')]);
+      if (one('SELECT 1 FROM users WHERE hash IS NOT NULL') || strlen($code) < 20 || !hash_equals($code, str($in, 'code'))) { q('INSERT INTO fails VALUES(?,?)', [$ip, time()]); stop(403, 'This setup link does not work.'); }
+      $id = rid(); $name = str($in, 'name') ?: stop(400, 'Enter your name.'); $mail = email($in); $h = check_pw(is_string($in['password'] ?? null) ? $in['password'] : '');
+      if ($was = one('SELECT id FROM users WHERE email=?', [$mail])) q('UPDATE users SET hash=?,name=?,admin=1,money=1,active=1 WHERE id=?', [$h, $name, $id = $was['id']]);   // after a backup is put back, people are there but nobody has a password
+      else q('INSERT INTO users VALUES(?,?,?,?,1,1,1)', [$id, $mail, $name, $h]);
       $seed = json_decode((string)@file_get_contents(priv() . '/import.json'), true);
       foreach (is_array($seed) ? $seed : [] as $d) if (isset(SCHEMA[$d['coll']])) q('INSERT OR IGNORE INTO docs VALUES(?,?,?,?,?,?)', [$d['coll'], $d['id'], $d['coll'] === 'jobs' ? $d['id'] : ($d['data']['jobId'] ?? null), json_encode(clean($d['coll'], $d['data']), JSON_UNESCAPED_UNICODE), $id, time()]);
       @unlink(priv() . '/setup-code.txt'); @unlink(priv() . '/import.json');
@@ -974,7 +998,10 @@ function run(string $a, array $in): mixed {
       put('test_dropbox', null);
       foreach (['dbx_key' => $p['key'], 'dbx_root' => $p['root'], 'dbx_refresh' => $j['refresh_token'], 'dbx_access' => $j['access_token'], 'dbx_exp' => (string)(time() + (int)$j['expires_in'])] as $k => $v) put($k, $v);
       return ['ok' => true];
-    case 'dropbox_info': need_admin(); return ['on' => (bool)setting('dbx_refresh'), 'key' => setting('dbx_key'), 'root' => (string)setting('dbx_root')];
+    case 'backup':                                 // anyone may knock, as the nightly job does. It copies only when one is due, and says nothing about the data.
+      if (!empty($in['now'])) { need_admin(); offsite(true); return copy_state(); }
+      offsite(); return ['ok' => setting('copy_err') === null];
+    case 'dropbox_info': need_admin(); return ['copy' => copy_state(), 'on' => (bool)setting('dbx_refresh'), 'key' => setting('dbx_key'), 'root' => (string)setting('dbx_root')];
     case 'dropbox_off': need_admin(); if (setting('dbx_refresh')) dbx('auth/token/revoke', null, null, true); foreach (['dbx_refresh', 'dbx_access', 'dbx_exp', 'test_dropbox'] as $k) put($k, null); return ['ok' => true];
 
     case 'share_make': return share_make(need_user(), $in);

@@ -215,6 +215,7 @@ function todo(){
   const out=[],t=today(),add=(...x)=>out.push(x);
   for(const m of fleet())if(gear(m).at===2)add(2,'gearOpen',m.id,`${esc(m.name)}: ${esc(gear(m).due[0].kind.toLowerCase())} is due`);
   for(const p of D.pours)if(p.date>=t&&p.date<=plus(t,3)&&risk(p.date,p.jobId)&&live(p.jobId))add(2,'daily',p.jobId,`${esc(jobName(p.jobId))}: ${short(p.date).replace(/^To/,'to')}’s pour has ${risk(p.date,p.jobId)}`);
+  if(host?.copyBad?.())add(2,'go','set-connections',`The backup to Dropbox is not working: ${esc(host.copyBad())}`);
   if(!money())return out.sort((a,b)=>b[0]-a[0]);
   for(const p of D.permits)if(live(p.jobId)&&p.expires&&p.status!=='Passed final'&&byId('jobs',p.jobId).status!=='Finished'&&p.expires<=plus(t,14))add(p.expires<t?2:1,'open',p.jobId,`${esc(jobName(p.jobId))}: ${esc(p.kind)} permit ${p.expires<t?'expired':'expires'} ${nice(p.expires)}`);
   for(const e of D.inspections)if(live(e.jobId)&&byId('jobs',e.jobId).status!=='Finished'){const n=`${esc(jobName(e.jobId))}: ${esc(e.what)} inspection`;if(!e.result&&e.date<t&&e.date>=plus(t,-30))add(1,'inspectionEdit',e.id,`${n} was ${nice(e.date)}. How did it go?`);if(e.result==='Failed'&&!D.inspections.some(x=>x.jobId===e.jobId&&x.permitId===e.permitId&&x.date>e.date))add(2,'inspectionEdit',e.id,`${n} failed. Plan the next one`)}

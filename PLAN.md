@@ -24,7 +24,7 @@ One place to run every job, so the owner can see what a job really cost against 
 - [x] Calendar of pours, pump times, inspections, job starts and past work days, and a private link to see it in Google Calendar
 - [x] Payments by date, and what each customer still owes
 - [x] Quiet sounds and small effects, with an off switch for each device
-- [x] Daily backup, kept 14 days
+- [x] Daily backup, kept 14 days, and a copy to Dropbox each night that says when it fails and can be put back
 - [x] Light mode, dark mode, or same as the phone
 
 ## Built and tested against stand-ins, waiting to be connected

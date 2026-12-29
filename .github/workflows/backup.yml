@@ -1,0 +1,21 @@
+name: Nightly backup
+
+# Asks the live site to send its nightly copy to the owner's Dropbox. The data goes straight
+# from the site to Dropbox. Nothing comes through GitHub, and no key is kept here.
+on:
+  schedule:
+    - cron: '23 9 * * *'   # 1:23 or 2:23 in the morning in Oregon
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    if: github.repository == 'BowHunter1986/job-tracker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          r=$(curl -sS --fail-with-body --retry 3 --retry-delay 60 --retry-all-errors --max-time 90 -X POST -H 'X-Job-Tracker: 1' -H 'Content-Type: application/json' -d '{}' 'https://tracker.jensencustomconstruction.com/api.php?a=backup')
+          echo "$r"
+          echo "$r" | grep -q '"ok":true'

@@ -79,9 +79,11 @@ class Dbx(http.server.BaseHTTPRequestHandler):
         if k == 'files/upload_session/start': s = nid(); SES[s] = b''; return self.out(200, {'session_id': s})
         if k == 'files/upload_session/append_v2': c = a['cursor']; assert len(SES[c['session_id']]) == c['offset']; SES[c['session_id']] += body; return self.out(200, {})
         if k == 'files/upload_session/finish': return self.out(200, pub(add(full(a['commit']['path']), 'file', SES[a['cursor']['session_id']])))
+        if k == 'files/upload' and FULL[0]: return self.out(409, {'error_summary': 'path/insufficient_space/.'})
         if k == 'files/upload': return self.out(200, pub(add(a['path'], 'file', body)))
         if k == 'files/get_thumbnail_v2': return self.out(200, b'\xff\xd8\xff', 'image/jpeg')
         self.out(400, {'error_summary': 'unknown ' + k})
+FULL = [False]
 class T(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
 dsrv = T(('127.0.0.1', 0), Dbx); DP = dsrv.server_port; threading.Thread(target=dsrv.serve_forever, daemon=True).start()
 SHOTS = tempfile.mkdtemp(); tmp = tempfile.mkdtemp(); CODE = 'ab' * 16
@@ -197,7 +199,23 @@ try:
     import sqlite3; z = sqlite3.connect(tmp + '/tracker.sqlite'); z.execute("UPDATE settings SET v='1' WHERE k='qb_exp'"); z.commit(); z.close(); n0 = TOK[0]
     th = [threading.Thread(target=boss, args=('test', {'what': 'quickbooks'})) for _ in range(4)]; [t.start() for t in th]; [t.join() for t in th]; ok('four people at once renew the QuickBooks key only once', TOK[0] == n0 + 1, TOK)
     b = boss('user_save', {'id': cid, 'name': 'crew', 'email': 'crew@x.co', 'on': False, 'jobs': []}); ok('turning off a sign-in ends it', crew('pull')[0] == 401 and C()('login', {'email': 'crew@x.co', 'password': PW})[0] == 403)
-    bk = [e for e in BOX.values() if 'backups' in e['path_lower'] and e['.tag'] == 'file']
+    BK = lambda: [e for e in BOX.values() if 'backups' in e['path_lower'] and e['.tag'] == 'file']; info = lambda: boss('dropbox_info')[1]['copy']
+    zz = sqlite3.connect(tmp + '/tracker.sqlite', timeout=9)
+    def past(h, k='copy_try'): zz.execute("UPDATE settings SET v=? WHERE k=?", [str(int(time.time() - h * 3600)), k]); zz.commit()
+    a0 = anon('backup'); n1 = info()['at']; ok('a backup reaches Dropbox, and asking for it needs no sign-in and shows no data', a0 == (200, {'ok': True}) and len(BK()) == 1 and n1 > 0, (a0, BK()))
+    BOX[BK()[0]['path_lower']]['_'] = b'old'; w(boss, 'set', 'jobs', 'zk', {'name': 'Late job', 'status': 'Bid', 'est': {}}); anon('backup'); ok('it waits a while between copies', BK()[0]['_'] == b'old'); past(4); anon('backup'); ok('then sends the newest work, in one file for the day', b'Late job' in BK()[0]['_'] and len(BK()) == 1)
+    BOX[BK()[0]['path_lower']]['_'] = b'old'; past(4); anon('backup'); ok('nothing is sent when nothing changed', BK()[0]['_'] == b'old')
+    ok('only an owner can ask for one now', anon('backup', {'now': True})[0] == 401 and crew('backup', {'now': True})[0] in (401, 403) and boss('backup', {'now': True})[1]['error'] is None and b'Late job' in BK()[0]['_'])
+    FULL[0] = True; w(boss, 'update', 'jobs', 'zk', {'name': 'Late job 2'}); past(4); f0 = anon('backup'); ok('a copy that fails says so', f0 == (200, {'ok': False}) and info()['error'] == 'Dropbox is full.' and 'copyBad' not in boss('state')[1], (f0, info()))
+    past(60, 'copy_at'); ok('after two days the owner is warned', boss('state')[1].get('copyBad') == 'Dropbox is full.' and 'copyBad' not in anon('state')[1]); FULL[0] = False; past(.3); ok('and it is tried again', anon('backup')[1]['ok'] and b'Late job 2' in BK()[0]['_'] and info()['error'] is None)
+    # putting a backup back on an empty server
+    t2 = tempfile.mkdtemp(); open(t2 + '/tracker.sqlite', 'wb').write(BK()[0]['_']); open(t2 + '/setup-code.txt', 'w').write('cd' * 16); s0 = socket.socket(); s0.bind(('127.0.0.1', 0)); P2 = s0.getsockname()[1]; s0.close(); p2 = subprocess.Popen(['php', '-S', f'127.0.0.1:{P2}', '-t', ROOT], env={**os.environ, 'JT_PRIVATE': t2, 'JT_WX': 'http://127.0.0.1:1'}, stderr=subprocess.DEVNULL); time.sleep(1); B0 = BASE; BASE = f'http://127.0.0.1:{P2}/'
+    try:
+        new = C(); r1 = new('state')[1]['setup']; r2 = C()('login', {'email': 'boss@x.co', 'password': PW})[0]; r3 = new('setup', {'code': 'cd' * 16, 'name': 'Boss', 'email': 'boss@x.co', 'password': 'another one 2'})[0]; d2 = new('pull')[1]
+        ok('a backup can be put back: the owner sets a password and everything is there', r1 and r2 == 403 and r3 == 200 and d2['user']['admin'] and any(j['data']['name'] == 'Late job 2' for j in d2['docs']['jobs']) and any(j['id'] == 'j1' for j in d2['docs']['jobs']) and len([u for u in new('users')[1] if u['email'] == 'boss@x.co']) == 1, (r1, r2, r3))
+        ok('and that setup link then stops working', C()('setup', {'code': 'cd' * 16, 'name': 'X', 'email': 'x@x.co', 'password': PW})[0] == 403)
+    finally: p2.terminate(); BASE = B0
+    w(boss, 'delete', 'jobs', 'zk')
     qx = [d['id'] for d in boss('pull')[1]['docs']['quotes'] if d['data']['jobId'] == 'j1'][:1]; fx = [f['id'] for f in boss('files', {'job': 'j1'})[1]]
     s, sh = boss('share_make', {'job': 'j1', 'files': fx[:1], 'quotes': qx}); tk = sh['token']; body = json.dumps(anon('shared', {'t': tk})[1])
     ok('a customer link opens what was picked, with no private notes or ids', s == 200 and 'secret note' not in body and fx[0] not in body and 'email' not in json.loads(body)['quotes'][0], body)
