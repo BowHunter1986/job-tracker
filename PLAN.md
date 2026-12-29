@@ -115,6 +115,8 @@ Oregon's three notices are not part of the PDF. The state's form says the lien n
 
 A bill goes on the same kind of link. `bill_of()` in api.php adds it up from the saved price, approved extras and payments, and refuses to ask for more than is owed. Sending one sets `billed` on the job and, without QuickBooks, marks approved extras billed. It takes no payment.
 
+Quotes also carry `scope` and `excl` (what is and is not included), one item on each line. `bidopts` holds wording to tick. A line whose unit is "allowance" shows as an allowance. `notices` on a quote is a date, `no` (not a home) or `sub` (working for a builder), and the last two leave out the homeowner's right to cancel. Job numbers come from `next_num()` on the server and are never used twice. `catch_up()` runs once to number older jobs and add the bid wording and foundation lists. This repo is public: never put a real customer or real prices in it.
+
 ## Proposal drawings and AI photos
 
 `drawing.js` turns one saved list of shapes into the picture, the PDF and the DXF, for the app and the customer's page. `draw()` in api.php has Claude turn a description into those shapes. Claude cannot make pictures, so `slab_photo()` sends the site photo, an outline of the four dots and the description to OpenAI's image edit API, 30 a day at most. The setting `img_model` picks another model.

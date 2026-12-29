@@ -1,5 +1,5 @@
 // Used only on the website, not inside Claude: sign-in, saved data, sign-ins page and documents.
-const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'inspections', 'quotes', 'prices', 'studies', 'drawings', 'service', 'logs', 'pours', 'tickets', 'events', 'payments', 'types'];
+const COLLS = ['jobs', 'people', 'machines', 'hours', 'equip', 'costs', 'extras', 'checks', 'permits', 'inspections', 'quotes', 'prices', 'studies', 'drawings', 'service', 'logs', 'pours', 'tickets', 'events', 'payments', 'types', 'bidopts'];
 export const TYPES = [['photos', 'Project photos'], ['plans', 'Plans and permits'], ['bid', 'Bid'], ['contract', 'Contract'], ['changes', 'Change orders'], ['invoices', 'Invoices'], ['receipts', 'Receipts'], ['other', 'Other files in the folder']];
 const OPEN = ['photos', 'plans'];
 

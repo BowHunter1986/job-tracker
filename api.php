@@ -10,7 +10,7 @@ const OPEN_TYPES = ['plans', 'photos'];          // what people without money ac
 const MAX_FILE = 524288000;                      // 500 MB
 const MAX_CHUNK = 5242880;
 const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines, f = list of file ids, h = time of day
-  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's'],
+  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's', 'num' => 's'],   // num is the job number, given out by next_num()
   'people' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n'],
   'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b'],
@@ -21,7 +21,8 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'inspections' => ['jobId' => 's', 'permitId' => 's', 'what' => 's', 'date' => 's', 'time' => 'h', 'result' => 's', 'note' => 's'],   // a permit can have any number
   'costs' => ['jobId' => 's', 'amount' => 'n', 'date' => 's', 'cat' => 's', 'vendor' => 's', 'note' => 's', 'billIn' => 'b', 'fileId' => 's'],
   'extras' => ['jobId' => 's', 'desc' => 's', 'amount' => 'n', 'date' => 's', 'status' => 's', 'how' => 's', 'okDate' => 's'],
-  'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's', 'notices' => 's'],
+  'quotes' => ['jobId' => 's', 'number' => 'n', 'date' => 's', 'title' => 's', 'customer' => 's', 'email' => 's', 'status' => 's', 'lines' => 'l', 'note' => 's', 'terms' => 's', 'notices' => 's', 'scope' => 's', 'excl' => 's'],   // scope and excl: what is and is not included, one on each line
+  'bidopts' => ['name' => 's', 'kind' => 's', 'order' => 'n'],   // wording to tick on a bid; kind is Included, Not included or Terms
   'prices' => ['name' => 's', 'unit' => 's', 'price' => 'n', 'active' => 'b', 'order' => 'n'],
   'logs' => ['jobId' => 's', 'date' => 's', 'weather' => 's', 'hi' => 'n', 'lo' => 'n', 'work' => 's', 'problems' => 's', 'files' => 'f'],
   'pours' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'what' => 's', 'ordered' => 'n', 'supplier' => 's', 'mix' => 's', 'pump' => 's', 'pumpTime' => 'h', 'note' => 's'],
@@ -32,18 +33,25 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'drawings' => ['jobId' => 's', 'title' => 's', 'date' => 's', 'desc' => 's', 'spec' => 's'],   // a proposal drawing; drawing.js reads the spec
   'studies' => [],                               // written only by the server, from Claude's answers
 ];
-const SHARED = ['people', 'machines', 'prices', 'types'];           // lists not tied to one project
-const PRIVATE_COLLS = ['costs', 'extras', 'quotes', 'prices', 'studies', 'payments']; // never sent to people without money access
+const SHARED = ['people', 'machines', 'prices', 'types', 'bidopts'];           // lists not tied to one project
+const PRIVATE_COLLS = ['costs', 'extras', 'quotes', 'prices', 'studies', 'payments', 'bidopts']; // never sent to people without money access
 const CREW = ['hours', 'equip', 'checks', 'logs', 'tickets'];   // what people without money access may add or change
 
 const COST_KINDS = ['5381' => 'Ready-mix concrete', '5382' => 'Rock and base', '5383' => 'Lumber, forms and rebar', '5384' => 'Other materials', '5390' => 'Concrete pumping', '5391' => 'Equipment rental', '5371' => 'Subcontractors', '5392' => 'Hauling, dump and other', '5393' => 'Permits and plans'];   // the same list as CATS on the page
-const SENT = ['quotes' => ['number', 'date', 'title', 'customer', 'lines', 'note', 'terms'], 'extras' => ['desc', 'amount', 'date']];   // what a customer link shows
+const SENT = ['quotes' => ['number', 'date', 'title', 'customer', 'lines', 'note', 'terms', 'scope', 'excl'], 'extras' => ['desc', 'amount', 'date']];   // what a customer link shows
 const START_TYPES = [                            // to begin with; the owner changes them in Settings
   'flatwork' => ['Driveway, patio or slab', ['Call 811 and get utilities marked', 'Permit approved and on site', 'Dig and base ready', 'Forms set, braced and checked for grade', 'Rebar tied and on chairs', 'Inspection passed before the pour', 'Concrete, pump and extra help booked', 'Concrete poured and finished', 'Joints cut and surface cured', 'Forms stripped and site cleaned', 'Final photos taken', 'Extras approved and billed']],
-  'foundation' => ['Foundation', ['Call 811 and get utilities marked', 'Permit and plans on site', 'Corners and heights laid out', 'Footings dug and checked', 'Footing forms and rebar set', 'Footing inspection passed', 'Footings poured', 'Wall forms, rebar and anchor bolts set', 'Wall inspection passed', 'Walls poured', 'Forms stripped, drains and waterproofing in', 'Backfilled and site cleaned', 'Final photos taken']],
+  'foundation' => ['Foundation', ['Engineered plans in hand, and footing, wall and pad sizes match the bid', 'Any size change priced and approved in writing', 'Agreed in writing who does demo, digging, haul-off, drains and backfill', 'Call 811 and get utilities marked', 'Permit and plans on site', 'Corners and heights laid out', 'Footings dug to grade and checked', 'Footing forms and rebar set, continuous through openings', 'Post pads formed', 'Hold-downs, dowels and other hardware placed, and by whom', 'Pump and concrete booked for footings', 'Footing inspection passed', 'Footings and pads poured', 'Wall forms, rebar and anchor bolts set', 'Wall inspection passed', 'Pump and concrete booked for walls', 'Walls poured', 'Forms stripped, drains and waterproofing in', 'Backfilled and site cleaned', 'Final photos taken', 'Extras and allowances settled, final bill sent']],
+  'foundslab' => ['Foundation and slab', ['Engineered plans in hand, and footing, wall and pad sizes match the bid', 'Any size change priced and approved in writing', 'Agreed in writing who does demo, digging, haul-off, drains and backfill', 'Call 811 and get utilities marked', 'Permit and plans on site', 'Corners and heights laid out', 'Footings dug to grade and checked', 'Footing forms and rebar set, continuous through openings', 'Post pads formed', 'Hold-downs, dowels and other hardware placed, and by whom', 'Pump and concrete booked for footings', 'Footing inspection passed', 'Footings and pads poured', 'Wall forms, rebar and anchor bolts set', 'Wall inspection passed', 'Pump and concrete booked for walls', 'Walls poured', 'Forms stripped, drains in and backfilled', 'Base rock in and packed, and checked for depth', 'Insulation in where the bid has it, and receipts kept', 'Vapor barrier down, lapped and taped', 'Slab rebar tied and on chairs', 'Under-slab plumbing and slab inspection passed', 'Pump and concrete booked for the slab, with the right psi and fiber', 'Slab poured and finished as the bid says', 'Joints cut and slab cured', 'Site cleaned and final photos taken', 'Extras and allowances settled, final bill sent']],
   'wall' => ['Retaining wall', ['Call 811 and get utilities marked', 'Permit and engineering checked', 'Dug and base packed', 'Footing or first row level', 'Drain rock and pipe in', 'Wall built to height', 'Backfilled and packed in layers', 'Final inspection passed', 'Site cleaned and final photos taken']],
   'dirt' => ['Dirt work', ['Call 811 and get utilities marked', 'Permit and erosion control in place', 'Grades marked', 'Cleared and topsoil set aside', 'Cut and fill done', 'Packed and checked for grade', 'Extra dirt hauled off', 'Final photos taken']],
   'building' => ['Building or remodel', ['Permit approved and on site', 'Materials ordered', 'Demo and prep done', 'Framing done', 'Plumbing and electrical roughed in', 'Rough inspections passed', 'Closed in and finished', 'Final inspection passed', 'Walked through with the customer', 'Cleaned up and final photos taken']],
+];
+const OLD_FOUNDATION = 'b3adb55872a37afa06ad6e4a5dc52137';   // the first Foundation list. If nobody changed it, it gets the longer one.
+const START_OPTS = [                             // to begin with; the owner changes them in Settings, Bid options
+  'Included' => ['Footings 20 inches wide by 8 inches deep, continuous through all openings', 'Foundation walls 2 feet tall by 8 inches thick', 'Post pads, 3 feet by 3 feet by 12 inches', '5-inch slab with a hard trowel finish over a 10-mil vapor barrier', '4-inch slab with a broom finish', '4,000 psi concrete with fiber and rebar throughout', 'Basic grading, forming, rebar, concrete and labor', 'Concrete pump', 'Control joints cut and slab cured', 'Site cleaned when we finish'],
+  'Not included' => ['Digging, haul-off and backfill (by others)', 'Demolition of existing concrete and structures (by others)', '4-inch compacted rock base under the slab', 'Drilling and epoxying rebar into an existing footing', 'Foundation and roof drains', 'Hold-downs, post bases and other engineered hardware', 'Permits, engineering and inspections'],
+  'Terms' => ['Engineering: The price is based on the sizes above. Changes required by engineered plans are priced at the same rate per cubic yard, plus added rebar and hardware.', 'Quantities: Based on the plans we were given. Slab area is measured to the outside of the walls.', 'Allowance: An allowance covers material and installation. The final price goes up or down to the actual cost.', 'Price: Good for 30 days. Concrete price increases after that are added at cost.', 'Payment: No deposit. Payment is due when the work is finished. Progress payments apply if the work runs longer than a month.', 'Payment: Half is due when the work starts and half when it is finished.', 'Extra work: Priced and approved in writing before it starts.', 'Added items: Anything not included can be added at an agreed price before the work is done.', 'Site work by others: The site is dug to grade and ready for forming before we start. Any of that work we are asked to do is billed at cost plus, with the rate agreed in writing first.'],
 ];
 const ANSWER_DAYS = 30;                          // a customer can approve for this long; the link itself opens for 60 days
 const ZIP = '97391';                             // the forecast's place until an owner picks another in Settings
@@ -152,6 +160,28 @@ function split_inspection(string $id, array $d, string $by): array {
   if (preg_match('/^\d{4}-\d\d-\d\d$/', $d['inspect'] ?? '')) q('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET data=excluded.data,at=excluded.at', ['inspections', 'i-' . substr($id, 0, 58), $d['jobId'], json_encode(['jobId' => $d['jobId'], 'permitId' => $id, 'what' => $d['kind'] ?? 'Inspection', 'date' => $d['inspect'], 'time' => $d['inspectTime'] ?? '', 'result' => ($d['status'] ?? '') === 'Passed final' ? 'Passed' : '', 'note' => ''], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $by, time()]);
   $d['inspect'] = $d['inspectTime'] = ''; return $d;
 }
+// The next job number: the year, then a count that never goes back, so a deleted job's number is not used again.
+function next_num(): string {
+  $y = date('y'); $n = (int)setting("num_$y"); foreach (q("SELECT data FROM docs WHERE coll='jobs'")->fetchAll() as $r) if (preg_match("/^$y-(\\d{1,6})$/", json_decode($r['data'], true)['num'] ?? '', $m)) $n = max($n, (int)$m[1]);
+  put("num_$y", (string)++$n); return sprintf('%s-%03d', $y, $n);
+}
+function num_used(string $n, string $id): bool { foreach (q("SELECT id,data FROM docs WHERE coll='jobs' AND id<>?", [$id])->fetchAll() as $r) if (strcasecmp(json_decode($r['data'], true)['num'] ?? '', $n) === 0) return true; return false; }
+// Once each: numbers for jobs that have none, the bid wording to tick, and the longer foundation lists.
+function catch_up(string $by): void {
+  if (setting('caught_up') === '1') return;
+  db()->exec('BEGIN IMMEDIATE');
+  try {
+    if (setting('caught_up') !== '1') {
+      $enc = fn($d) => json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE); $at = time();
+      foreach (q("SELECT id,data FROM docs WHERE coll='jobs' ORDER BY rowid")->fetchAll() as $r) { $d = json_decode($r['data'], true); if (($d['num'] ?? '') === '') q("UPDATE docs SET data=? WHERE coll='jobs' AND id=?", [$enc(['num' => next_num()] + $d), $r['id']]); }
+      $n = 0; foreach (START_OPTS as $k => $l) foreach ($l as $x) q('INSERT INTO docs VALUES(?,?,NULL,?,?,?)', ['bidopts', rid(), $enc(['name' => $x, 'kind' => $k, 'order' => ++$n]), $by, $at]);
+      if ($r = one("SELECT data FROM docs WHERE coll='types' AND id='foundation'")) { $d = json_decode($r['data'], true); if (md5($d['steps'] ?? '') === OLD_FOUNDATION) q("UPDATE docs SET data=? WHERE coll='types' AND id='foundation'", [$enc(['steps' => implode("\n", START_TYPES['foundation'][1])] + $d)]); }
+      q('INSERT OR IGNORE INTO docs VALUES(?,?,NULL,?,?,?)', ['types', 'foundslab', $enc(['name' => START_TYPES['foundslab'][0], 'steps' => implode("\n", START_TYPES['foundslab'][1]), 'order' => 2.5]), $by, $at]);
+      put('caught_up', '1'); bump();
+    }
+    db()->exec('COMMIT');
+  } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+}
 function write(array $u, array $in): void {
   $coll = str($in, 'coll'); $id = str($in, 'id', 60); $op = str($in, 'op');
   if (!isset(SCHEMA[$coll]) || !preg_match('/^[\w-]{1,60}$/', $id) || !in_array($op, ['set', 'update', 'delete'], true)) stop(400, 'That could not be saved.');
@@ -181,6 +211,11 @@ function write(array $u, array $in): void {
       foreach (['meter', 'nextMeter', 'cost'] as $k) if (($new[$k] ?? null) !== null && ($new[$k] < 0 || $new[$k] > 9999999)) stop(400, 'Check the numbers.');
     }
     elseif (!one("SELECT 1 FROM docs WHERE coll='jobs' AND id=?", [$new['jobId'] ?? ''])) stop(400, 'Pick a job.');
+    if ($coll === 'jobs') {                        // every job has a number of its own
+      $n = trim($new['num'] ?? ''); $dup = $n !== '' && num_used($n, $id); if ($dup && $old) stop(400, "Job number $n is already used.");
+      $new['num'] = $n === '' || $dup ? (($old['num'] ?? '') ?: next_num()) : $n;
+    }
+    if ($coll === 'bidopts' && !isset(START_OPTS[$new['kind'] ?? ''])) stop(400, 'Pick where it goes on the bid.');
     foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
     if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1, 'until' => 1]);   // deleting, then Undo, keeps the approval
     if ($coll === 'inspections') { if (trim($new['what'] ?? '') === '') stop(400, 'Say what is being inspected.'); if (!in_array($new['result'] ?? '', ['', 'Passed', 'Failed', 'Canceled'], true)) stop(400, 'Pick how it went.'); }
@@ -416,13 +451,13 @@ function signed_pdf(string $kind, array $a): string {
   $p->y = 140; $p->line(); $p->y += 10;
   $l = $p->text("Contractor", 54, 236, 9, 1, .35, false, false); $r = $p->text('Customer', 314, 244, 9, 1, .35, false, false); $p->y += $l;
   $l = $p->text($by . "\n" . (($a['contract']['address'] ?? '') ?: 'Toledo, Oregon') . "\n541-619-4258\njensencustomconstructionllc@gmail.com\nOregon CCB license 201521", 54, 236, 10.5, 0, 0, false, false);
-  $r = $p->text(($q && ($s['customer'] ?? '') !== '' ? $s['customer'] : $a['name']) . "\nJob: " . ($a['job']['name'] ?? '') . (($a['job']['address'] ?? '') !== '' ? "\nAddress, and where the work is: " . $a['job']['address'] : ''), 314, 244, 10.5, 0, 0, false, false);
+  $r = $p->text(($q && ($s['customer'] ?? '') !== '' ? $s['customer'] : $a['name']) . "\nJob: " . (($a['job']['num'] ?? '') !== '' ? "{$a['job']['num']}, " : '') . ($a['job']['name'] ?? '') . (($a['job']['address'] ?? '') !== '' ? "\nAddress, and where the work is: " . $a['job']['address'] : ''), 314, 244, 10.5, 0, 0, false, false);
   $p->y += max($l, $r) + 12;
   if ($q) {
     if (($s['title'] ?? '') !== '') { $p->text($s['title'], 54, 504, 13, 1); $p->y += 4; }
     $p->text('Work', 54, 280, 9, 1, .35, false, false); $p->text('Quantity', 340, 118, 9, 1, .35, false, false); $p->y += $p->text('Amount', 458, 100, 9, 1, .35, true, false) + 3;
     foreach ($s['lines'] ?? [] as $x) {
-      $qty = rtrim(rtrim(number_format((float)$x['qty'], 2), '0'), '.') . ' ' . $x['unit'] . ' at ' . $usd($x['price']); $h = max($p->text($x['desc'], 54, 276, 10.5, 0, 0, false, false, false), $p->text($qty, 340, 118, 10.5, 0, 0, false, false, false)); $p->room(min($h + 10, 600)); $p->line(); $p->y += 5;
+      $al = strcasecmp(trim($x['unit']), 'allowance') === 0; $qty = $al ? 'Allowance' : rtrim(rtrim(number_format((float)$x['qty'], 2), '0'), '.') . ' ' . $x['unit'] . ' at ' . $usd($x['price']); $h = max($p->text($x['desc'], 54, 276, 10.5, 0, 0, false, false, false), $p->text($qty, 340, 118, 10.5, 0, 0, false, false, false)); $p->room(min($h + 10, 600)); $p->line(); $p->y += 5;
       if ($h > 600) { $p->text("$qty   " . $usd(round($x['qty'] * $x['price'], 2)), 54, 504, 10.5, 1); $p->text($x['desc']); }
       else { $p->text($x['desc'], 54, 276, 10.5, 0, 0, false, false); $p->text($qty, 340, 118, 10.5, 0, 0, false, false); $p->text($usd(round($x['qty'] * $x['price'], 2)), 458, 100, 10.5, 0, 0, true, false); $p->y += $h; }
       $p->y += 5;
@@ -430,7 +465,7 @@ function signed_pdf(string $kind, array $a): string {
   } else { $p->text('Extra work added to the job', 54, 504, 13, 1); $p->y += 2; $p->text($s['desc'] ?? ''); $p->y += 6; }
   $p->room(34); $p->line(54, 504, .2); $p->y += 6; $p->text(($q ? 'Total ' : 'Price added to the job total ') . $usd($a['total']), 54, 504, 15, 1, 0, true); $p->y += 8;
   $part = function (string $h, string $t) use ($p) { if (trim($t) === '') return; $p->room(44); $p->text($h, 54, 504, 11.5, 1); $p->y += 1; foreach (explode("\n", trim($t)) as $l) { $p->text($l); $p->y += 2.5; } $p->y += 7; };
-  if ($q) { $part('Notes', $s['note'] ?? ''); $part('Payment and terms', $s['terms'] ?? ''); $part('Drawings', implode("\n", $a['drawings'] ?? [])); $part('Terms of the work', $a['contract']['clauses'] ?? ''); $part('Your rights', $a['contract']['rights'] ?? ''); } else $part('Terms', 'This is part of the contract for this job. Everything else in that contract stays the same.');
+  if ($q) { $dash = fn($t) => preg_replace('/^(?=\S)/m', '- ', trim((string)$t)); $part('What is included', $dash($s['scope'] ?? '')); $part('Not included', $dash($s['excl'] ?? '')); $part('Notes', $s['note'] ?? ''); $part('Payment and terms', $s['terms'] ?? ''); $part('Drawings', implode("\n", $a['drawings'] ?? [])); $part('Terms of the work', $a['contract']['clauses'] ?? ''); $part('Your rights', $a['contract']['rights'] ?? ''); } else $part('Terms', 'This is part of the contract for this job. Everything else in that contract stays the same.');
   $can = !empty($a['until']); $p->room($can ? 232 : 178); $p->y += 4; $p->text('Signatures', 54, 504, 11.5, 1); $p->y += 2; $p->text("{$a['name']} approved " . ($q ? 'this contract, its price and its terms' : 'this extra work and its price') . ' and agreed to sign it electronically.'); if ($can) { $p->y += 6; $p->text('Date of this transaction: ' . date('F j, Y', $a['at']), 54, 504, 10.5, 1); $p->text(CANCEL_LINE, 54, 504, 10.5, 1); } $p->y += 10;
   $top = $p->y; $sig = isset($a['sig']) ? base64_decode($a['sig']) : ''; if (!$sig || !$p->jpeg($sig, 54, $top, 220, 62)) { $p->y = $top + 34; $p->text($a['name'], 54, 236, 19, 0, 0, false, false); }
   $p->y = $top + 66; $p->line(54, 236, 0); $p->line(314, 244, 0); $p->y -= 24; $p->text(($a['by'] ?? '') ?: $by, 314, 244, 12, 0, 0, false, false); $p->y += 28;
@@ -441,7 +476,7 @@ function signed_pdf(string $kind, array $a): string {
     $p->page(); $p->text("Copy $i of 2" . ($i === 1 ? ', to send back if you cancel' : ', to keep'), 54, 504, 9, 0, .35, true); $p->y += 6; $p->text("NOTICE OF BUYER'S RIGHT TO CANCEL", 54, 504, 15, 1); $p->y += 8;
     foreach (explode("\n", cancel_text($a)) as $l) { $p->text($l, preg_match('/^\([a-d]\)/', $l) ? 74 : 54, preg_match('/^\([a-d]\)/', $l) ? 484 : 504, 11); $p->y += 5; }
     $p->y += 10; $p->text('I HEREBY CANCEL THIS TRANSACTION.', 54, 504, 11, 1); $p->y += 44; $p->line(54, 300, 0); $p->line(390, 168, 0); $p->y += 3; $p->text('(Signature of buyer)', 54, 300, 9.5, 0, 0, false, false); $p->text('(Date)', 390, 168, 9.5, 0, 0, false, false);
-    $p->y += 30; $p->text("Seller: $by\nPlace of business: " . ($a['contract']['address'] ?: 'Toledo, Oregon') . "\nDate of transaction: " . date('F j, Y', $a['at']) . "\nCancel no later than midnight on: " . date('F j, Y', strtotime($a['until'])) . "\nJob: " . ($a['job']['name'] ?? '') . (($s['number'] ?? '') !== '' ? ", quote {$s['number']}" : ''), 54, 504, 10.5);
+    $p->y += 30; $p->text("Seller: $by\nPlace of business: " . ($a['contract']['address'] ?: 'Toledo, Oregon') . "\nDate of transaction: " . date('F j, Y', $a['at']) . "\nCancel no later than midnight on: " . date('F j, Y', strtotime($a['until'])) . "\nJob: " . (($a['job']['num'] ?? '') !== '' ? "{$a['job']['num']}, " : '') . ($a['job']['name'] ?? '') . (($s['number'] ?? '') !== '' ? ", quote {$s['number']}" : ''), 54, 504, 10.5);
   }
   return $p->out("$what, {$a['name']}", $a['at']);
 }
@@ -467,7 +502,7 @@ function share_answer(array $in): array {
     $v = sent_item($r, $kind, $s);
     if ($v['state'] !== 'open') stop(409, ['changed' => 'This was changed after it was sent to you. Please ask for the new one.', 'late' => 'The time to approve this online has passed. Please call us.'][$v['state']] ?? 'This was already answered.');
     $a = ['yes' => $yes, 'name' => $name, 'at' => time(), 'total' => sent_total($kind, $s)] + ($yes && !empty($s['home']) ? ['until' => cancel_by(time())] : []);
-    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($full = $a + ['seen' => sent_part($kind, $s), 'job' => ['name' => $r['d']['name'], 'address' => $r['d']['address']], 'contract' => $r['d']['contract'] ?? null, 'by' => one('SELECT name FROM users WHERE id=?', [$r['by_user']])['name'] ?? '', 'sent' => $r['at'], 'ip' => $_SERVER['REMOTE_ADDR'] ?? '', 'told' => !empty($s['home']), 'drawings' => array_map(fn($x) => $x['title'] . ', dated ' . date('F j, Y', strtotime($x['date']) ?: time()), $r['d']['drawings'] ?? [])] + ($img ? ['sig' => base64_encode($img)] : []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
+    q('INSERT INTO answers VALUES(?,?,?,?,?,?)', [$kind, $s['id'], $r['job_id'], $r['token'], json_encode($full = $a + ['seen' => sent_part($kind, $s), 'job' => ['name' => $r['d']['name'], 'num' => $r['d']['num'] ?? '', 'address' => $r['d']['address']], 'contract' => $r['d']['contract'] ?? null, 'by' => one('SELECT name FROM users WHERE id=?', [$r['by_user']])['name'] ?? '', 'sent' => $r['at'], 'ip' => $_SERVER['REMOTE_ADDR'] ?? '', 'told' => !empty($s['home']), 'drawings' => array_map(fn($x) => $x['title'] . ', dated ' . date('F j, Y', strtotime($x['date']) ?: time()), $r['d']['drawings'] ?? [])] + ($img ? ['sig' => base64_encode($img)] : []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
     $save = fn($c, $id, $d) => q('UPDATE docs SET data=?,at=? WHERE coll=? AND id=?', [json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time(), $c, $id]);
     $d = json_decode(one('SELECT data FROM docs WHERE coll=? AND id=?', [$kind, $s['id']])['data'], true); $d['answer'] = $a;
     if ($kind === 'extras') { $d['status'] = $yes ? 'approved' : 'declined'; $d['how'] = "$name, online"; $d['okDate'] = $yes ? date('Y-m-d') : ''; }
@@ -586,12 +621,12 @@ function share_make(array $u, array $in): array {
   $ds = $ids('drawings');
   $bill = is_array($in['bill'] ?? null) ? bill_of($job, $j, $in['bill']) : null;
   if (!$fs && !$qs && !$xs && !$ds && !$bill || count($ds) > 10 || count($fs) > 60 || count($qs) > 10 || count($xs) > 20) stop(400, 'Pick 1 to 60 things to send.');
-  $d = ['name' => $j['name'], 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []) + ($bill ? ['bill' => $bill] : []);
+  $d = ['name' => $j['name'], 'num' => $j['num'] ?? '', 'address' => $j['address'] ?? '', 'files' => [], 'quotes' => [], 'extras' => []] + ($qs ? ['contract' => contract()] : []) + ($bill ? ['bill' => $bill] : []);
   foreach ($ds as $id) { $x = json_decode(one("SELECT data FROM docs WHERE coll='drawings' AND id=? AND job_id=?", [$id, $job])['data'] ?? 'null', true) ?? stop(404, 'That drawing was not found.'); $d['drawings'][] = ['title' => $x['title'] ?? '', 'date' => $x['date'] ?? '', 'spec' => $x['spec'] ?? '', 'client' => $j['client'] ?? '']; }
   foreach ($fs as $id) { $f = need_file($u, $id); if ($f['job_id'] !== $job) stop(404, 'That file is not in this project.'); $d['files'][] = ['id' => $id, 'name' => $f['name'], 'type' => $f['type']]; }
   foreach (['quotes' => $qs, 'extras' => $xs] as $k => $l) foreach ($l as $id) {   // a copy, so later edits do not change what the customer was sent
     $r = one('SELECT data FROM docs WHERE coll=? AND id=? AND job_id=?', [$k, $id, $job]) ?? stop(404, $k === 'quotes' ? 'That quote was not found.' : 'That extra was not found.');
-    $x = json_decode($r['data'], true); $d[$k][] = ['id' => $id] + sent_part($k, $x) + ($k === 'quotes' && ($x['notices'] ?? '') !== 'no' ? ['home' => true] : []);   // work on a home comes with a right to cancel
+    $x = json_decode($r['data'], true); $d[$k][] = ['id' => $id] + sent_part($k, $x) + ($k === 'quotes' && !in_array($x['notices'] ?? '', ['no', 'sub'], true) ? ['home' => true] : []);   // work on a home comes with a right to cancel
   }
   $t = bin2hex(random_bytes(20)); q('DELETE FROM shares WHERE expires<?', [time()]);
   q('INSERT INTO shares VALUES(?,?,?,?,?,?,NULL)', [hash('sha256', $t), $job, json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time(), time() + 60 * 86400]);
@@ -792,8 +827,8 @@ function qb_quote(array $in): array {
     $c = qb('query?query=' . rawurlencode("select Id from Customer where DisplayName = '" . str_replace(['\\', "'"], ['\\\\', "\\'"], $name) . "'"))['QueryResponse']['Customer'][0]['Id']
       ?? qb('customer?requestid=' . md5("c$id$name"), ['DisplayName' => $name] + (($d['email'] ?? '') !== '' ? ['PrimaryEmailAddr' => ['Address' => $d['email']]] : []))['Customer']['Id'];
     $b = ['CustomerRef' => ['value' => $c], 'Line' => array_map(fn($l) => ['DetailType' => 'SalesItemLineDetail', 'Amount' => round($l['qty'] * $l['price'], 2), 'Description' => $l['desc'] . ($l['unit'] !== '' ? " ({$l['unit']})" : ''), 'SalesItemLineDetail' => ['ItemRef' => ['value' => $item], 'Qty' => $l['qty'], 'UnitPrice' => $l['price']]], $d['lines'])]
-      + (($d['email'] ?? '') !== '' ? ['BillEmail' => ['Address' => $d['email']]] : []) + ['CustomerMemo' => ['value' => mb_substr('Job: ' . ($j['name'] ?? '') . (($j['address'] ?? '') !== '' ? ', ' . $j['address'] : '') . (($d['note'] ?? '') !== '' ? "\n{$d['note']}" : ''), 0, 1000)],
-        'PrivateNote' => mb_substr('Job: ' . ($j['name'] ?? '') . '. ' . ($x ? 'Extra work' . (($d['okDate'] ?? '') !== '' ? ' approved ' . $d['okDate'] : '') . (($d['how'] ?? '') !== '' ? " by {$d['how']}" : '') : 'Quote ' . ($d['number'] ?? '')) . '. From the job tracker.', 0, 1000)];
+      + (($d['email'] ?? '') !== '' ? ['BillEmail' => ['Address' => $d['email']]] : []) + ['CustomerMemo' => ['value' => mb_substr('Job: ' . trim(($j['num'] ?? '') . ' ' . ($j['name'] ?? '')) . (($j['address'] ?? '') !== '' ? ', ' . $j['address'] : '') . (($d['note'] ?? '') !== '' ? "\n{$d['note']}" : ''), 0, 1000)],
+        'PrivateNote' => mb_substr('Job: ' . trim(($j['num'] ?? '') . ' ' . ($j['name'] ?? '')) . '. ' . ($x ? 'Extra work' . (($d['okDate'] ?? '') !== '' ? ' approved ' . $d['okDate'] : '') . (($d['how'] ?? '') !== '' ? " by {$d['how']}" : '') : 'Quote ' . ($d['number'] ?? '')) . '. From the job tracker.', 0, 1000)];
     if ($what === 'Invoice' && !empty($d['qbId'])) $b['LinkedTxn'] = [['TxnId' => $d['qbId'], 'TxnType' => 'Estimate']];
     if ($have) $b += ['Id' => $have, 'SyncToken' => qb("estimate/$have")['Estimate']['SyncToken'], 'sparse' => true];
     $have = qb(strtolower($what) . ($have ? '' : '?requestid=' . md5("$what$id")), $b)[$what]['Id'];
@@ -872,6 +907,7 @@ function run(string $a, array $in): mixed {
         try { if (!setting('split_inspections')) { foreach (q("SELECT id,data,by_user FROM docs WHERE coll='permits'")->fetchAll() as $r) { $d = json_decode($r['data'], true); if (!empty($d['inspect'])) q("UPDATE docs SET data=? WHERE coll='permits' AND id=?", [json_encode(split_inspection((string)$r['id'], $d, (string)$r['by_user']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $r['id']]); } put('split_inspections', '1'); bump(); } db()->exec('COMMIT'); } catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
       }
       if (!setting('seed_types')) { $n = 0; foreach (START_TYPES as $k => [$name, $steps]) q('INSERT OR IGNORE INTO docs VALUES(?,?,NULL,?,?,?)', ['types', $k, json_encode(['name' => $name, 'steps' => implode("\n", $steps), 'order' => ++$n]), $u['id'], time()]); put('seed_types', '1'); bump(); }
+      catch_up($u['id']);
       $rev = setting('rev') ?? '0';
       try { backup(); } catch (Throwable $e) { error_log('job tracker: backup: ' . $e->getMessage()); }
       return ($in['since'] ?? null) === $rev ? ['rev' => $rev] : ['rev' => $rev, 'user' => pub($u), 'docs' => pull($u)];
@@ -955,7 +991,7 @@ function run(string $a, array $in): mixed {
     case 'shared':                                 // the customer's page; no sign-in
       $r = need_share($in['t'] ?? null); if (!me()) q('UPDATE shares SET opened=? WHERE token=?', [time(), $r['token']]);
       return ['files' => array_map(fn($f) => ['name' => $f['name'], 'type' => $f['type']], $r['d']['files'])]
-        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null, 'drawings' => $r['d']['drawings'] ?? [], 'bill' => $r['d']['bill'] ?? null];
+        + array_map(fn($k) => array_map(fn($s) => sent_item($r, $k, $s), $r['d'][$k] ?? []), ['quotes' => 'quotes', 'extras' => 'extras']) + ['name' => $r['d']['name'], 'num' => $r['d']['num'] ?? '', 'address' => $r['d']['address'], 'expires' => $r['expires'], 'contract' => $r['d']['contract'] ?? null, 'drawings' => $r['d']['drawings'] ?? [], 'bill' => $r['d']['bill'] ?? null];
     case 'contract': return isset($in['rights']) ? set_contract($in) : (need_admin() ? contract() : []);
     case 'share_answer': return share_answer($in);
     case 'weather': return weather(need_user());
