@@ -12,10 +12,12 @@ const MAX_CHUNK = 5242880;
 const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines, f = list of file ids, h = time of day
   'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's', 'num' => 's', 'kind' => 's', 'time' => 'h'],   // num is the job number, given out by next_num()
   'people' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n'],
-  'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
-  'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b'],
+  'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'day' => 'n', 'min' => 'n', 'hours' => 'n', 'note' => 's'],
+  'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b',
+    'op' => 's', 'minHours' => 'n', 'day' => 'n', 'week' => 'n', 'month' => 'n', 'move' => 's', 'moveFee' => 'n', 'moveMiles' => 'n', 'moveRate' => 'n', 'movePct' => 'n'],   // op: is the operator in the price; move: own truck or hired hauler
+  'moves' => ['jobId' => 's', 'machineId' => 's', 'name' => 's', 'date' => 's', 'back' => 's', 'miles' => 'n', 'cost' => 'n', 'bill' => 'n', 'note' => 's'],   // a machine taken to a job, and home again
   'service' => ['machineId' => 's', 'kind' => 's', 'date' => 's', 'meter' => 'n', 'note' => 's', 'by' => 's', 'cost' => 'n', 'nextMeter' => 'n', 'nextDate' => 's'],
-  'equip' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
+  'equip' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'day' => 'n', 'min' => 'n', 'hours' => 'n', 'note' => 's'],
   'checks' => ['jobId' => 's', 'list' => 's', 'text' => 's', 'done' => 'b', 'doneBy' => 's', 'doneDate' => 's', 'order' => 'n'],
   'permits' => ['jobId' => 's', 'kind' => 's', 'number' => 's', 'agency' => 's', 'status' => 's', 'applied' => 's', 'expires' => 's', 'inspect' => 's', 'inspectTime' => 'h', 'note' => 's', 'fileId' => 's'],
   'inspections' => ['jobId' => 's', 'permitId' => 's', 'what' => 's', 'date' => 's', 'time' => 'h', 'result' => 's', 'note' => 's'],   // a permit can have any number
@@ -152,7 +154,7 @@ function clean(string $coll, array $d): array {
   return $o;
 }
 function hide(string $coll, array $d): array {   // for people without money access
-  if ($coll === 'jobs') unset($d['price'], $d['paid'], $d['est'], $d['notes']); else unset($d['rate'], $d['bill'], $d['cost']);
+  if ($coll === 'jobs') unset($d['price'], $d['paid'], $d['est'], $d['notes']); else foreach (['rate', 'bill', 'cost', 'day', 'week', 'month', 'minHours', 'min', 'move', 'moveFee', 'moveMiles', 'moveRate', 'movePct'] as $k) unset($d[$k]);
   return $d;
 }
 // Permits used to hold one inspection date. It becomes an inspection of its own, also when an older copy of the page sends one.
@@ -219,13 +221,14 @@ function write(array $u, array $in): void {
     foreach (['qbId', 'qbInvoice', 'qbSent', 'answer'] as $k) if (isset($old[$k])) $new[$k] = $old[$k];   // set only by the QuickBooks steps and the customer
     if (!$old && isset(SENT[$coll]) && ($a = one('SELECT data FROM answers WHERE coll=? AND id=? ORDER BY at DESC', [$coll, $id]))) $new['answer'] = array_intersect_key(json_decode($a['data'], true), ['yes' => 1, 'name' => 1, 'at' => 1, 'total' => 1, 'until' => 1]);   // deleting, then Undo, keeps the approval
     if ($coll === 'inspections') { if (trim($new['what'] ?? '') === '') stop(400, 'Say what is being inspected.'); if (!in_array($new['result'] ?? '', ['', 'Passed', 'Failed', 'Canceled'], true)) stop(400, 'Pick how it went.'); }
-    if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments', 'inspections'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
+    if (in_array($coll, ['logs', 'pours', 'tickets', 'events', 'payments', 'inspections', 'moves'], true) && !preg_match('/^\d{4}-\d\d-\d\d$/', $new['date'] ?? '')) stop(400, 'Enter the date.');
     if ($coll === 'logs') { if (trim(($new['work'] ?? '') . ($new['problems'] ?? '')) === '' && empty($new['files'])) stop(400, 'Say what got done, or add a photo.'); $new['by'] = $old['by'] ?? $u['name']; }
     if ($coll === 'pours') { if (trim($new['what'] ?? '') === '') stop(400, 'Enter what is being poured.'); if (($new['ordered'] ?? null) !== null && !($new['ordered'] > 0 && $new['ordered'] <= 5000)) stop(400, 'Check the yards.'); }
     if ($coll === 'tickets') {
       if (!(($new['yards'] ?? 0) > 0 && $new['yards'] <= 100)) stop(400, 'Check the yards.');
       if (($new['pourId'] ?? '') !== '' && $new['pourId'] !== ($old['pourId'] ?? '') && !one("SELECT 1 FROM docs WHERE coll='pours' AND id=? AND job_id=?", [$new['pourId'], $new['jobId']])) stop(400, 'That pour is not on this job.');
     }
+    if ($coll === 'moves' && !$old && !one("SELECT 1 FROM docs WHERE coll='machines' AND id=?", [$new['machineId'] ?? ''])) stop(400, 'Pick a machine.');
     if ($coll === 'payments' && !(($new['amount'] ?? 0) != 0 && abs($new['amount']) < 1e8)) stop(400, 'Enter the amount.');
     if ($coll === 'events' && trim($new['title'] ?? '') === '') stop(400, 'Enter what it is.');
     if ($coll === 'checks') {
@@ -237,9 +240,9 @@ function write(array $u, array $in): void {
       $from = $coll === 'hours' ? 'people' : 'machines';
       if (!money($u)) {                            // the server fills in the cost; it is never shown to them
         $p = one('SELECT data FROM docs WHERE coll=? AND id=?', [$from, $new['personId'] ?? '']);
-        if ($old) { $new['rate'] = $old['rate'] ?? null; $new['bill'] = $old['bill'] ?? null; $new['name'] = $old['name']; $new['personId'] = $old['personId']; }
+        if ($old) { $new['rate'] = $old['rate'] ?? null; $new['bill'] = $old['bill'] ?? null; $new['day'] = $old['day'] ?? null; $new['min'] = $old['min'] ?? null; $new['name'] = $old['name']; $new['personId'] = $old['personId']; }
         elseif (!$p) stop(400, 'Pick from the list.');
-        else { $p = json_decode($p['data'], true); $new['rate'] = $p['rate'] ?? null; $new['bill'] = $p['bill'] ?? null; $new['name'] = $p['name']; }
+        else { $p = json_decode($p['data'], true); $new['rate'] = $p['rate'] ?? null; $new['bill'] = $p['bill'] ?? null; $new['day'] = $p['day'] ?? null; $new['min'] = $p['minHours'] ?? null; $new['name'] = $p['name']; }
       }
     }
     if ($coll === 'permits') $new = split_inspection($id, $new, $u['id']);
@@ -597,6 +600,7 @@ function feed(string $t): string {
     $w = ($p['place'] ?? '') ?: (!empty($p['pump']) || !empty($p['pumpTime']) ? 'hire' : '');
     $add("pour-$i", $p['date'], $p['time'] ?? '', ($w ? 'Pump pour: ' : 'Pour: ') . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', !$w ? '' : 'Pump: ' . ($w === 'own' ? 'ours' : (($p['pump'] ?? '') ?: 'pump company')) . (empty($p['pumpTime']) ? '' : ' at ' . $p['pumpTime']), $p['note'] ?? ''])));
   }
+  foreach ($docs['moves'] as $i => $p) { $add("move-$i", $p['date'], null, 'Move in: ' . ($p['name'] ?? '') . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? ''); if (!empty($p['back'])) $add("home-$i", $p['back'], null, 'Bring home: ' . ($p['name'] ?? '') . ', ' . $n($p['jobId']), $p['jobId']); }
   foreach ($docs['inspections'] as $i => $p) if (($p['result'] ?? '') !== 'Canceled') $add("inspection-$i", $p['date'] ?? '', $p['time'] ?? null, 'Inspection: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], trim(($p['result'] ?? '') . "\n" . ($p['note'] ?? '')));
   foreach ($docs['events'] as $i => $p) $add("event-$i", $p['date'], $p['time'] ?? '', $p['title'] . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? '');
   $out[] = 'END:VCALENDAR'; $txt = '';

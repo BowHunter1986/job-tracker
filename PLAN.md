@@ -119,6 +119,8 @@ Quotes also carry `scope` and `excl` (what is and is not included), one item on 
 
 A pump rental is a job with `kind` pump and a `time`. A pour's `place` is blank, `own` (our pump) or `hire`. `pumpDay()` finds who has the pump on a day.
 
+Machines carry `bill` (an hour), `minHours`, `day`, `week`, `month`, `op`, and move-in rules (`move` own or hire, `moveFee`, `moveMiles`, `moveRate`, `movePct`). `moves` holds each trip to a job: `bill` is the charge, `cost` the hauler's price. `machineDays()` adds up hours by machine and day. A quote line that starts "Move-in: " is matched to a logged move by the machine's name.
+
 ## Proposal drawings and AI photos
 
 `drawing.js` turns one saved list of shapes into the picture, the PDF and the DXF, for the app and the customer's page. `draw()` in api.php has Claude turn a description into those shapes. Claude cannot make pictures, so `slab_photo()` sends the site photo, an outline of the four dots and the description to OpenAI's image edit API, 30 a day at most. The setting `img_model` picks another model.
