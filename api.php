@@ -10,7 +10,7 @@ const OPEN_TYPES = ['plans', 'photos'];          // what people without money ac
 const MAX_FILE = 524288000;                      // 500 MB
 const MAX_CHUNK = 5242880;
 const SCHEMA = [                                 // s = text, n = number or blank, b = yes/no, e = estimate list, l = quote lines, f = list of file ids, h = time of day
-  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's', 'num' => 's'],   // num is the job number, given out by next_num()
+  'jobs' => ['name' => 's', 'client' => 's', 'phone' => 's', 'email' => 's', 'address' => 's', 'status' => 's', 'typeId' => 's', 'start' => 's', 'end' => 's', 'price' => 'n', 'paid' => 'n', 'sqft' => 'n', 'est' => 'e', 'details' => 's', 'notes' => 's', 'billed' => 's', 'num' => 's', 'kind' => 's', 'time' => 'h'],   // num is the job number, given out by next_num()
   'people' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n'],
   'hours' => ['jobId' => 's', 'date' => 's', 'personId' => 's', 'name' => 's', 'rate' => 'n', 'bill' => 'n', 'hours' => 'n', 'note' => 's'],
   'machines' => ['name' => 's', 'rate' => 'n', 'bill' => 'n', 'active' => 'b', 'order' => 'n', 'unit' => 's', 'serial' => 's', 'details' => 's', 'gone' => 'b'],
@@ -25,7 +25,7 @@ const SCHEMA = [                                 // s = text, n = number or blan
   'bidopts' => ['name' => 's', 'kind' => 's', 'order' => 'n'],   // wording to tick on a bid; kind is Included, Not included or Terms
   'prices' => ['name' => 's', 'unit' => 's', 'price' => 'n', 'active' => 'b', 'order' => 'n'],
   'logs' => ['jobId' => 's', 'date' => 's', 'weather' => 's', 'hi' => 'n', 'lo' => 'n', 'work' => 's', 'problems' => 's', 'files' => 'f'],
-  'pours' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'what' => 's', 'ordered' => 'n', 'supplier' => 's', 'mix' => 's', 'pump' => 's', 'pumpTime' => 'h', 'note' => 's'],
+  'pours' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'what' => 's', 'ordered' => 'n', 'supplier' => 's', 'mix' => 's', 'place' => 's', 'pump' => 's', 'pumpTime' => 'h', 'note' => 's'],
   'tickets' => ['jobId' => 's', 'pourId' => 's', 'date' => 's', 'time' => 'h', 'truck' => 's', 'number' => 's', 'yards' => 'n', 'note' => 's', 'fileId' => 's'],
   'events' => ['jobId' => 's', 'date' => 's', 'time' => 'h', 'kind' => 's', 'title' => 's', 'note' => 's'],
   'payments' => ['jobId' => 's', 'date' => 's', 'amount' => 'n', 'how' => 's', 'note' => 's'],
@@ -592,10 +592,10 @@ function feed(string $t): string {
     $out[] = 'SUMMARY:' . $e($title); if (($j['address'] ?? '') !== '') $out[] = 'LOCATION:' . $e($j['address']); if ($note !== '') $out[] = 'DESCRIPTION:' . $e($note); $out[] = 'END:VEVENT';
   };
   $n = fn($job) => $docs['jobs'][$job]['name'] ?? '';
-  foreach ($docs['jobs'] as $i => $j) if (in_array($j['status'] ?? '', ['Scheduled', 'In progress'], true)) $add("job-$i", $j['start'] ?? '', null, 'Job: ' . $j['name'], (string)$i, $j['details'] ?? '', $j['end'] ?? null);
+  foreach ($docs['jobs'] as $i => $j) if (in_array($j['status'] ?? '', ['Scheduled', 'In progress'], true)) $add("job-$i", $j['start'] ?? '', ($j['kind'] ?? '') === 'pump' ? $j['time'] ?? null : null, (($j['kind'] ?? '') === 'pump' ? '' : 'Job: ') . $j['name'], (string)$i, $j['details'] ?? '', $j['end'] ?? null);
   foreach ($docs['pours'] as $i => $p) {
-    $add("pour-$i", $p['date'], $p['time'] ?? '', 'Pour: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', empty($p['pump']) ? '' : 'Pump: ' . $p['pump'], $p['note'] ?? ''])));
-    if (!empty($p['pumpTime'])) $add("pump-$i", $p['date'], $p['pumpTime'], 'Pump: ' . (($p['pump'] ?? '') ?: $p['what']) . ', ' . $n($p['jobId']), $p['jobId']);
+    $w = ($p['place'] ?? '') ?: (!empty($p['pump']) || !empty($p['pumpTime']) ? 'hire' : '');
+    $add("pour-$i", $p['date'], $p['time'] ?? '', ($w ? 'Pump pour: ' : 'Pour: ') . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], implode("\n", array_filter([empty($p['ordered']) ? '' : $p['ordered'] . ' yards ordered', $p['supplier'] ?? '', $p['mix'] ?? '', !$w ? '' : 'Pump: ' . ($w === 'own' ? 'ours' : (($p['pump'] ?? '') ?: 'pump company')) . (empty($p['pumpTime']) ? '' : ' at ' . $p['pumpTime']), $p['note'] ?? ''])));
   }
   foreach ($docs['inspections'] as $i => $p) if (($p['result'] ?? '') !== 'Canceled') $add("inspection-$i", $p['date'] ?? '', $p['time'] ?? null, 'Inspection: ' . $p['what'] . ', ' . $n($p['jobId']), $p['jobId'], trim(($p['result'] ?? '') . "\n" . ($p['note'] ?? '')));
   foreach ($docs['events'] as $i => $p) $add("event-$i", $p['date'], $p['time'] ?? '', $p['title'] . ', ' . $n($p['jobId']), $p['jobId'], $p['note'] ?? '');
