@@ -252,6 +252,7 @@ function write(array $u, array $in): void {
   } else {
     q('DELETE FROM docs WHERE coll=? AND id=?', [$coll, $id]);
     if ($coll === 'jobs') q('DELETE FROM shares WHERE job_id=?', [$id]);
+    if ($coll === 'machines') q("DELETE FROM docs WHERE coll='service' AND json_extract(data,'$.machineId')=?", [$id]);   // its hours on jobs stay
     if ($coll === 'jobs') q('DELETE FROM docs WHERE job_id=?', [$id]);   // files stay in Dropbox
   }
   bump();
