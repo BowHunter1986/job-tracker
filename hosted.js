@@ -251,6 +251,13 @@ export async function connect(app) {
   // The owner types keys here. They go straight to the private folder on the server and are never shown again.
   const secretBox = (id, label) => `<label>${label}<input type="password" id="f-${id}" name="${id}" autocomplete="off"></label>`;
   const { FORMS, F: fld, D } = app;
+  FORMS.putBack = () => ({ title: 'Put back a deleted machine', info: 1, fields: [fld('l', '', 'html', '<div id="lost"><p class="soft">Looking in the nightly copies…</p></div>')], async after() {
+    let h; try {
+      const l = await call('lost'); h = l.length ? `<ul class="list">${l.map(m => `<li><div><b>${esc(m.name)}</b>${m.serial ? `<br><span class="small">Serial or VIN: ${esc(m.serial)}</span>` : ''}${m.details ? `<br><span class="small soft" style="white-space:pre-wrap">${esc(m.details)}</span>` : ''}</div><button type="button" data-back="${esc(m.id)}">Put it back</button></li>`).join('')}</ul>` : '<p>Nothing to put back. Every machine in the last 14 nightly copies is still in the app.</p>';
+    } catch (x) { h = `<p class="bad">${esc(x.message)}</p>`; }
+    const e = $('#lost'); if (e) e.innerHTML = h;
+  } });
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-back]'); if (!b) return; b.disabled = true; try { await call('put_back', { id: b.dataset.back }); await refresh(); b.closest('li').remove(); toast('It is back', null, 'chime'); if (!$('#lost li')) $('#dlg').close(); } catch (x) { b.disabled = false; toast(x.message, null, 'bonk'); } });
   FORMS.claudeKey = () => ({ title: 'Claude API key', fields: [fld('k', '', 'html', secretBox('key', 'Key, starting with sk-ant-') + '<p class="small soft">Leave blank and save to remove it.</p>')], async save(v) { await call('claude_key', { key: v.key.trim() }); await loadLinks(); } });
   FORMS.openaiKey = () => ({ title: 'OpenAI key', fields: [fld('k', '', 'html', secretBox('key', 'Key, starting with sk-') + '<p class="small soft">Leave blank and save to remove it. OpenAI may ask you to verify the account before it makes pictures. Set a monthly limit there so a mistake cannot run up a bill.</p>')], async save(v) { await call('openai_key', { key: v.key.trim() }); await loadLinks(); } });
   FORMS.qbKeys = () => ({ title: 'Connect QuickBooks', fields: [fld('k', '', 'html', `<p class="small soft">From your app at developer.intuit.com, under Production keys. Its redirect address must be ${esc(back)}</p>` + secretBox('client', 'Client ID') + secretBox('secret', 'Client secret'))], async save(v) { const r = await call('qb_start', { client: v.client.trim(), secret: v.secret.trim(), back }); location.href = r.url; await new Promise(() => { }); } });

@@ -879,6 +879,18 @@ function snapshot(): string {
   foreach (array_slice(array_reverse(glob("$dir/*.sqlite")), 14) as $x) unlink($x);
   return $f;
 }
+// Machines that are in one of those copies but not in the app any more, newest copy first, each with its service history.
+function lost(): array {
+  $have = array_flip(array_column(q("SELECT id FROM docs WHERE coll='machines'")->fetchAll(), 'id')); $out = [];
+  foreach (array_reverse(glob(priv() . '/backups/*.sqlite')) as $f) try {
+    $b = new PDO("sqlite:$f", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    foreach ($b->query("SELECT id,data FROM docs WHERE coll='machines'")->fetchAll() as $r) if (!isset($have[$r['id']])) {
+      $have[$r['id']] = 1; $s = $b->prepare("SELECT id,data FROM docs WHERE coll='service' AND json_extract(data,'$.machineId')=?"); $s->execute([$r['id']]);
+      $out[] = ['id' => (string)$r['id'], 'data' => json_decode($r['data'], true), 'day' => basename($f, '.sqlite'), 'service' => array_map(fn($x) => ['id' => (string)$x['id'], 'data' => json_decode($x['data'], true)], $s->fetchAll())];
+    }
+  } catch (PDOException $e) { error_log('job tracker: ' . basename($f) . ': ' . $e->getMessage()); }
+  return $out;
+}
 // Sends today's copy to Dropbox when something changed: every 3 hours while the app is in use, and once each night.
 // Dropbox keeps one file for each day. A copy that fails is tried again, and the owner is told.
 function offsite(bool $now = false): void {
@@ -943,6 +955,18 @@ function run(string $a, array $in): mixed {
     case 'write':
       $u = need_user(); db()->beginTransaction();
       try { write($u, $in); db()->commit(); } catch (Throwable $e) { db()->rollBack(); throw $e; }
+      return ['ok' => true];
+
+    case 'lost':                                   // deleted machines that a nightly copy still has
+      need_admin(); return array_map(fn($m) => ['id' => $m['id'], 'name' => $m['data']['name'] ?? '', 'serial' => $m['data']['serial'] ?? '', 'details' => $m['data']['details'] ?? '', 'day' => $m['day']], lost());
+    case 'put_back':
+      $u = need_admin(); $m = array_column(lost(), null, 'id')[str($in, 'id')] ?? stop(404, 'That machine is already back, or no copy has it.');
+      db()->beginTransaction();
+      try {
+        foreach ([['machines', $m['id'], $m['data']], ...array_map(fn($s) => ['service', $s['id'], $s['data']], $m['service'])] as [$c, $id, $d])
+          q('INSERT OR IGNORE INTO docs VALUES(?,?,NULL,?,?,?)', [$c, $id, json_encode($d, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $u['id'], time()]);
+        bump(); db()->commit();
+      } catch (Throwable $e) { db()->rollBack(); throw $e; }
       return ['ok' => true];
 
     case 'users':
