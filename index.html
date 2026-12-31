@@ -489,7 +489,7 @@ function gear(m){
 }
 const DUE=[['','Up to date'],['soon','Due soon'],['over','Service due']],dueTag=(g)=>g.due.length?`<span class="tag ${DUE[g.at][0]}">${DUE[g.at][1]}</span>`:'';
 const meterLine=(m,g)=>g.now==null?'No meter reading yet':`${g.since?'About ':''}${hrs(g.now)} ${unit(m)}`;
-const rateLine=m=>[m.bill!=null&&`${usd(N(m.bill))} an hour${m.op==='in'?' with operator':''}`,m.minHours&&`${hrs(N(m.minHours))}-hour minimum`,m.day!=null&&`${usd(N(m.day))} a day`,m.week!=null&&`${usd(N(m.week))} a week`,m.month!=null&&`${usd(N(m.month))} a month`].filter(Boolean).join(', ')||'No charge set';
+const rateLine=m=>[m.bill!=null&&`${usd(N(m.bill))} an hour${m.op==='in'?' with operator':''}`,m.minHours&&`${hrs(N(m.minHours))}-hour minimum`,m.day!=null&&`${usd(N(m.day))} a day`,m.week!=null&&`${usd(N(m.week))} a week`,m.month!=null&&`${usd(N(m.month))} a month`,m.op==='extra'&&[m.bill,m.day,m.week,m.month].some(v=>v!=null)&&'operator extra'].filter(Boolean).join(', ')||'No charge set';
 const moveLine=m=>m.move==='own'?`Move-in ${usd(N(m.moveFee))}${m.moveMiles?` for the first ${hrs(N(m.moveMiles))} miles`:''}${m.moveRate?`, then ${usd(N(m.moveRate))} a mile one way`:''}`:m.move==='hire'?`Move-in is the hauler’s price${m.movePct?` plus ${hrs(N(m.movePct))}%`:''}`:'';
 // What to charge to bring it in: our own truck by the mile, or the hauler's price with the markup.
 const moveCharge=(m,miles,haul)=>{const c=m.move==='own'?N(m.moveFee)+Math.max(0,N(miles)-N(m.moveMiles))*N(m.moveRate):m.move==='hire'?N(haul)*(1+N(m.movePct)/100):0;return Math.round(c*100)/100};
